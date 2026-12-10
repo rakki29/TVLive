@@ -97,6 +97,7 @@ import com.example.ui.theme.BroadcastLiveDot
 import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.util.AppLogger
 import kotlinx.coroutines.delay
 
@@ -301,7 +302,9 @@ fun MubasherPlayerScreen(
       ) {
         val activeChannel = state.currentChannel
         val activeRec = state.activeRecording
+        val hudTokens = LocalAppThemeTokens.current
         if (activeChannel != null || activeRec != null) {
+          val hudShape = if (hudTokens.isRichCustomTheme) hudTokens.pillShape else RoundedCornerShape(50)
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -310,33 +313,38 @@ fun MubasherPlayerScreen(
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(16.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.55f))
-                .border(1.dp, BroadcastBorder.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .clip(hudShape)
+                .background(if (hudTokens.isRichCustomTheme) hudTokens.cardSurface else Color.Black.copy(alpha = 0.55f))
+                .border(
+                  width = if (hudTokens.isRichCustomTheme) 1.2.dp else 1.dp,
+                  color = if (hudTokens.isRichCustomTheme) hudTokens.borderSelected else BroadcastBorder.copy(alpha = 0.6f),
+                  shape = hudShape,
+                )
                 .padding(horizontal = 12.dp, vertical = 6.dp),
           ) {
             if (activeRec != null) {
               val recSec = activeRec.elapsedSeconds.coerceAtLeast(0L)
               val recTimer =
                 String.format(java.util.Locale.US, "%02d:%02d", recSec / 60L, recSec % 60L)
+              val recDot = if (hudTokens.isRichCustomTheme) hudTokens.liveDotColor else BroadcastLiveDot
               Box(
                 modifier =
                   Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(BroadcastLiveDot),
+                    .background(recDot),
               )
               Text(
                 text = "REC $recTimer",
                 style = MaterialTheme.typography.labelMedium,
-                color = BroadcastLiveDot,
+                color = recDot,
               )
             }
             if (activeChannel != null) {
               Text(
                 text = activeChannel.displayName(state.language),
                 style = MaterialTheme.typography.labelMedium,
-                color = BroadcastTextPrimary,
+                color = if (hudTokens.isRichCustomTheme) hudTokens.textPrimary else BroadcastTextPrimary,
               )
             }
           }
@@ -510,6 +518,8 @@ fun MubasherPlayerScreen(
         onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
         onUpdateReceiverThemeStyle = { style -> viewModel.updateReceiverThemeStyle(style) },
         onResetReceiverThemeStyle = { viewModel.resetReceiverThemeStyle() },
+        onUpdateCustomThemeStyles = { styles -> viewModel.updateCustomThemeStyles(styles) },
+        onResetCustomThemeStyleFor = { mode -> viewModel.resetCustomThemeStyleFor(mode) },
         onToggleSaveLogosLocally = { enabled -> viewModel.setSaveLogosLocally(enabled) },
         onCacheLogosNow = { viewModel.cacheAllChannelLogosNow() },
         onClearCachedLogos = { viewModel.clearCachedChannelLogos() },
@@ -674,40 +684,65 @@ private fun PlaybackStatusLayer(
           runCatching { retryFocusRequester.requestFocus() }
         }
 
+        val errTokens = LocalAppThemeTokens.current
+        val richErr = errTokens.isRichCustomTheme
+        val errShape = if (richErr) errTokens.cardShape else RoundedCornerShape(18.dp)
         Column(
           modifier =
             modifier
               .padding(20.dp)
               .fillMaxWidth()
               .widthIn(max = 460.dp)
-              .clip(RoundedCornerShape(18.dp))
-              .background(BroadcastSurfaceGlass)
-              .border(1.dp, BroadcastBorder, RoundedCornerShape(18.dp))
+              .clip(errShape)
+              .then(
+                if (richErr) {
+                  Modifier
+                    .background(errTokens.infoBarBrush)
+                    .border(1.5.dp, errTokens.borderSelected, errShape)
+                } else {
+                  Modifier
+                    .background(BroadcastSurfaceGlass)
+                    .border(1.dp, BroadcastBorder, errShape)
+                }
+              )
               .padding(20.dp)
               .focusGroup()
               .testTag("error_status_card"),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          if (richErr && errTokens.showAccentHairline) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(2.dp)
+                  .clip(CircleShape)
+                  .background(errTokens.accentHairlineBrush),
+            )
+          }
           if (channel != null) {
             ChannelLogoBadge(
               logoUrl = channel.logoUrl,
               channelName = channel.displayName(state.language),
               size = 64.dp,
-              isCircular = true,
+              isCircular = !richErr,
               isHighlighted = true,
+              borderColorOverride = if (richErr) errTokens.accentPrimary else null,
+              transparentBackground = richErr && errTokens.logoTransparentBg,
+              shapeOverride = if (richErr) errTokens.logoShape else null,
             )
             Text(
               text = channel.displayName(state.language),
               style = MaterialTheme.typography.titleLarge,
-              color = BroadcastTextPrimary,
+              color = if (richErr) errTokens.textPrimary else BroadcastTextPrimary,
               textAlign = TextAlign.Center,
             )
           } else {
             Icon(
               painter = painterResource(R.drawable.ic_wifi_off),
               contentDescription = null,
-              tint = BroadcastLiveDot,
+              tint = if (richErr) errTokens.liveDotColor else BroadcastLiveDot,
               modifier = Modifier.size(40.dp),
             )
           }
@@ -715,7 +750,7 @@ private fun PlaybackStatusLayer(
           Text(
             text = if (status.isGeoBlocked) strings.geoBlockedErrorTitle else strings.errorTitle,
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
+            color = if (richErr) errTokens.textPrimary else Color.White,
             textAlign = TextAlign.Center,
           )
           Text(
@@ -723,7 +758,7 @@ private fun PlaybackStatusLayer(
               if (status.isGeoBlocked) strings.geoBlockedErrorSubtitle
               else status.message.ifBlank { strings.errorSubtitle },
             style = MaterialTheme.typography.bodyMedium,
-            color = BroadcastTextSecondary,
+            color = if (richErr) errTokens.textSecondary else BroadcastTextSecondary,
             textAlign = TextAlign.Center,
           )
 
@@ -801,13 +836,18 @@ private fun ErrorActionButton(
   isPrimary: Boolean = false,
   focusRequester: FocusRequester? = null,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val richTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(12.dp),
+    shape = if (richTheme) tokens.pillShape else RoundedCornerShape(12.dp),
     color =
       when {
+        richTheme && isFocused -> tokens.cardFocused
+        richTheme && isPrimary -> tokens.cardSelected
+        richTheme -> tokens.cardElevated
         isFocused -> Color(0xFF283246)
         isPrimary -> Color(0xFF1F2737)
         else -> com.example.ui.theme.BroadcastSurfaceElevated
@@ -815,7 +855,15 @@ private fun ErrorActionButton(
     border =
       BorderStroke(
         width = if (isFocused) 2.dp else if (isPrimary) 1.5.dp else 1.dp,
-        color = if (isFocused) Color.White else if (isPrimary) Color(0xFFD1D5DB) else BroadcastBorder,
+        color =
+          when {
+            richTheme && isFocused -> Color.White
+            richTheme && isPrimary -> tokens.accentPrimary
+            richTheme -> tokens.borderDefault
+            isFocused -> Color.White
+            isPrimary -> Color(0xFFD1D5DB)
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       modifier
@@ -829,7 +877,8 @@ private fun ErrorActionButton(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.Center,
     ) {
-      val contentTint = Color.White
+      val contentTint =
+        if (richTheme && isFocused) tokens.cardFocusedInk else Color.White
       Icon(
         painter = iconPainter,
         contentDescription = null,
@@ -855,12 +904,24 @@ private fun StatusPill(
   accentColor: Color = Color.White,
   modifier: Modifier = Modifier,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val richTheme = tokens.isRichCustomTheme
+  val pillShape = if (richTheme) tokens.pillShape else RoundedCornerShape(14.dp)
   Row(
     modifier =
       modifier
-        .clip(RoundedCornerShape(14.dp))
-        .background(BroadcastSurfaceGlass)
-        .border(1.dp, BroadcastBorder, RoundedCornerShape(14.dp))
+        .clip(pillShape)
+        .then(
+          if (richTheme) {
+            Modifier
+              .background(tokens.infoBarBrush)
+              .border(1.2.dp, tokens.borderSelected, pillShape)
+          } else {
+            Modifier
+              .background(BroadcastSurfaceGlass)
+              .border(1.dp, BroadcastBorder, pillShape)
+          }
+        )
         .padding(horizontal = 18.dp, vertical = 12.dp)
         .testTag(testTag),
     verticalAlignment = Alignment.CenterVertically,
@@ -869,12 +930,12 @@ private fun StatusPill(
     CircularProgressIndicator(
       modifier = Modifier.size(22.dp),
       strokeWidth = 2.5.dp,
-      color = accentColor,
+      color = if (richTheme) tokens.accentPrimary else accentColor,
     )
     Text(
       text = text,
       style = MaterialTheme.typography.bodyLarge,
-      color = BroadcastTextPrimary,
+      color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
     )
   }
 }

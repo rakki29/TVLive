@@ -1014,11 +1014,29 @@ internal fun SettingsTvActionButton(
   enabled: Boolean = true,
   focusRequester: FocusRequester? = null,
 ) {
+  val tokens = com.example.ui.theme.LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
 
   val containerColor =
     when {
-      !enabled -> BroadcastSurface.copy(alpha = 0.55f)
+      !enabled -> if (isRichTheme) tokens.cardSurface.copy(alpha = 0.55f) else BroadcastSurface.copy(alpha = 0.55f)
+      isRichTheme && isFocused ->
+        when (tone) {
+          SettingsButtonTone.PRIMARY,
+          SettingsButtonTone.SECONDARY -> tokens.cardFocused
+          SettingsButtonTone.EMERALD -> tokens.accentPrimary
+          SettingsButtonTone.AMBER -> tokens.timeshiftColor
+          SettingsButtonTone.DANGER -> Color(0xFF4C1D24)
+        }
+      isRichTheme ->
+        when (tone) {
+          SettingsButtonTone.PRIMARY -> tokens.cardSelected
+          SettingsButtonTone.SECONDARY -> tokens.cardElevated
+          SettingsButtonTone.EMERALD -> tokens.accentPrimary.copy(alpha = 0.16f)
+          SettingsButtonTone.AMBER -> tokens.timeshiftColor.copy(alpha = 0.16f)
+          SettingsButtonTone.DANGER -> Color(0xFF2A1216)
+        }
       isFocused ->
         when (tone) {
           SettingsButtonTone.PRIMARY -> Color(0xFF2B3448)
@@ -1039,8 +1057,16 @@ internal fun SettingsTvActionButton(
 
   val borderColor =
     when {
-      !enabled -> BroadcastBorder.copy(alpha = 0.45f)
+      !enabled -> (if (isRichTheme) tokens.borderDefault else BroadcastBorder).copy(alpha = 0.45f)
       isFocused -> Color.White
+      isRichTheme ->
+        when (tone) {
+          SettingsButtonTone.PRIMARY -> tokens.accentPrimary
+          SettingsButtonTone.SECONDARY -> tokens.borderDefault
+          SettingsButtonTone.EMERALD -> tokens.accentPrimary
+          SettingsButtonTone.AMBER -> tokens.timeshiftColor
+          SettingsButtonTone.DANGER -> Color(0xFFE53935)
+        }
       else ->
         when (tone) {
           SettingsButtonTone.PRIMARY -> Color(0xFFD1D5DB)
@@ -1054,6 +1080,15 @@ internal fun SettingsTvActionButton(
   val iconTint =
     when {
       !enabled -> BroadcastTextSecondary.copy(alpha = 0.5f)
+      isRichTheme && isFocused && tone != SettingsButtonTone.DANGER -> tokens.cardFocusedInk
+      isRichTheme ->
+        when (tone) {
+          SettingsButtonTone.PRIMARY -> tokens.accentPrimary
+          SettingsButtonTone.SECONDARY -> tokens.textPrimary
+          SettingsButtonTone.EMERALD -> tokens.accentPrimary
+          SettingsButtonTone.AMBER -> tokens.timeshiftColor
+          SettingsButtonTone.DANGER -> Color(0xFFFF6B6B)
+        }
       else ->
         when (tone) {
           SettingsButtonTone.PRIMARY -> Color.White
@@ -1065,12 +1100,17 @@ internal fun SettingsTvActionButton(
     }
 
   val textColor =
-    if (enabled) Color.White else BroadcastTextSecondary.copy(alpha = 0.55f)
+    when {
+      !enabled -> BroadcastTextSecondary.copy(alpha = 0.55f)
+      isRichTheme && isFocused && tone != SettingsButtonTone.DANGER -> tokens.cardFocusedInk
+      isRichTheme -> tokens.textPrimary
+      else -> Color.White
+    }
 
   Surface(
     onClick = onClick,
     enabled = enabled,
-    shape = RoundedCornerShape(12.dp),
+    shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(12.dp),
     color = containerColor,
     border =
       BorderStroke(
@@ -1118,13 +1158,18 @@ internal fun SettingsOptionRow(
   onClick: () -> Unit,
   testTag: String,
 ) {
+  val tokens = com.example.ui.theme.LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(14.dp),
+    shape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(14.dp),
     color =
       when {
+        isRichTheme && isFocused -> tokens.cardFocused
+        isRichTheme && selected -> tokens.cardSelected
+        isRichTheme -> tokens.cardSurface
         isFocused -> Color(0xFF283246)
         selected -> Color(0xFF1D2636)
         else -> BroadcastSurfaceElevated.copy(alpha = 0.72f)
@@ -1132,7 +1177,14 @@ internal fun SettingsOptionRow(
     border =
       BorderStroke(
         width = if (isFocused || selected) 1.5.dp else 1.dp,
-        color = if (isFocused) Color.White else if (selected) Color(0xFFD1D5DB) else BroadcastBorder,
+        color =
+          when {
+            isFocused -> Color.White
+            isRichTheme && selected -> tokens.accentPrimary
+            isRichTheme -> tokens.borderDefault
+            selected -> Color(0xFFD1D5DB)
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       Modifier
@@ -1150,19 +1202,39 @@ internal fun SettingsOptionRow(
         Text(
           text = title,
           style = MaterialTheme.typography.bodyLarge,
-          color = Color.White,
+          color =
+            when {
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.textPrimary
+              else -> Color.White
+            },
           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         )
         if (!subtitle.isNullOrBlank()) {
           Text(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,
-            color = BroadcastTextSecondary,
+            color =
+              when {
+                isRichTheme && isFocused -> tokens.cardFocusedInk.copy(alpha = 0.8f)
+                isRichTheme -> tokens.textSecondary
+                else -> BroadcastTextSecondary
+              },
           )
         }
       }
       if (selected) {
-        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = BroadcastEmerald, modifier = Modifier.size(20.dp))
+        Icon(
+          Icons.Rounded.CheckCircle,
+          contentDescription = null,
+          tint =
+            when {
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.accentPrimary
+              else -> BroadcastEmerald
+            },
+          modifier = Modifier.size(20.dp),
+        )
       }
     }
   }

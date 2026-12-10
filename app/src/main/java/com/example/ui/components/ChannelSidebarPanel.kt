@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -125,7 +127,9 @@ import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeMode
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.ui.theme.LocalReceiverThemeStyle
+import com.example.ui.theme.ThemeActiveIndicatorStyle
 import com.example.ui.theme.ReceiverAccentGold
 import com.example.ui.theme.ReceiverBadgeBg
 import com.example.ui.theme.ReceiverBadgeBorder
@@ -324,6 +328,8 @@ private fun ChannelListColumn(
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var timeshiftPickerChannel by remember { mutableStateOf<Channel?>(null) }
   var timeshiftReturnChannelId by remember { mutableStateOf<String?>(null) }
   var prevTimeshiftPickerChannel by remember { mutableStateOf<Channel?>(null) }
@@ -381,19 +387,24 @@ private fun ChannelListColumn(
   }
 
   val panelBackgroundModifier =
-    if (isReceiverTheme) {
-      Modifier.background(
-        Brush.horizontalGradient(
-          0.0f to ReceiverPanelLeft,
-          0.56f to ReceiverPanelMid,
-          0.84f to ReceiverPanelRight,
-          1.0f to Color.Transparent,
+    when {
+      isReceiverTheme ->
+        Modifier.background(
+          Brush.horizontalGradient(
+            0.0f to ReceiverPanelLeft,
+            0.56f to ReceiverPanelMid,
+            0.84f to ReceiverPanelRight,
+            1.0f to Color.Transparent,
+          )
         )
-      )
-    } else {
-      Modifier
-        .background(BroadcastSurfaceGlass)
-        .border(1.dp, BroadcastBorder)
+      isRichTheme ->
+        Modifier
+          .background(tokens.sidebarBrush)
+          .border(if (tokens.showGlowBorder) 1.5.dp else 1.dp, tokens.borderSelected)
+      else ->
+        Modifier
+          .background(BroadcastSurfaceGlass)
+          .border(1.dp, BroadcastBorder)
     }
 
   Column(
@@ -412,6 +423,54 @@ private fun ChannelListColumn(
         .testTag("channel_sidebar_panel"),
     verticalArrangement = Arrangement.spacedBy(if (isReceiverTheme) 6.dp else 8.dp),
   ) {
+    if (isRichTheme && tokens.showAccentHairline) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(2.5.dp)
+            .clip(RoundedCornerShape(50))
+            .background(tokens.accentHairlineBrush)
+      )
+    }
+    if (isRichTheme && !showCompactHeader) {
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(tokens.rowShape)
+            .background(tokens.cardElevated)
+            .border(1.dp, tokens.borderDefault, tokens.rowShape)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .testTag("rich_theme_sidebar_header"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = categoryLabel(state.selectedCategory, strings),
+          style = MaterialTheme.typography.titleSmall,
+          color = tokens.textPrimary,
+          fontWeight = FontWeight.ExtraBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        Box(
+          modifier =
+            Modifier
+              .clip(tokens.pillShape)
+              .background(tokens.numberBadgeBrush)
+              .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+          Text(
+            text = displayedChannels.size.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = tokens.numberBadgeTextColor,
+            fontWeight = FontWeight.ExtraBold,
+          )
+        }
+      }
+    }
     if (isReceiverTheme) {
       val headerTitle = receiverBannerCategoryLabel(state.selectedCategory, strings)
       val stepCategory = { delta: Int ->
@@ -597,9 +656,22 @@ private fun ChannelListColumn(
             onUserInteraction()
             onSecondDpadLeft()
           },
-          shape = RoundedCornerShape(10.dp),
-          color = if (isReceiverTheme) ReceiverHeaderStart else BroadcastSurfaceElevated,
-          border = BorderStroke(1.dp, if (isReceiverTheme) ReceiverRowFocusBorder else BroadcastBorder),
+          shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+          color =
+            when {
+              isReceiverTheme -> ReceiverHeaderStart
+              isRichTheme -> tokens.cardElevated
+              else -> BroadcastSurfaceElevated
+            },
+          border =
+            BorderStroke(
+              1.dp,
+              when {
+                isReceiverTheme -> ReceiverRowFocusBorder
+                isRichTheme -> tokens.borderSelected
+                else -> BroadcastBorder
+              },
+            ),
           modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("mobile_open_drawer_button"),
         ) {
           Row(
@@ -610,13 +682,13 @@ private fun ChannelListColumn(
             Icon(
               imageVector = Icons.Rounded.Menu,
               contentDescription = strings.categoriesHeader,
-              tint = Color.White,
+              tint = if (isRichTheme) tokens.accentPrimary else Color.White,
               modifier = Modifier.size(18.dp),
             )
             Text(
               text = categoryLabel(state.selectedCategory, strings),
               style = MaterialTheme.typography.labelMedium,
-              color = Color.White,
+              color = if (isRichTheme) tokens.textPrimary else Color.White,
               fontWeight = FontWeight.Bold,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -629,16 +701,29 @@ private fun ChannelListColumn(
             onUserInteraction()
             onOpenSettings()
           },
-          shape = RoundedCornerShape(10.dp),
-          color = if (isReceiverTheme) ReceiverBadgeBg else BroadcastSurfaceElevated,
-          border = BorderStroke(1.dp, if (isReceiverTheme) ReceiverBorderBlue else BroadcastBorder),
+          shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+          color =
+            when {
+              isReceiverTheme -> ReceiverBadgeBg
+              isRichTheme -> tokens.cardElevated
+              else -> BroadcastSurfaceElevated
+            },
+          border =
+            BorderStroke(
+              1.dp,
+              when {
+                isReceiverTheme -> ReceiverBorderBlue
+                isRichTheme -> tokens.borderDefault
+                else -> BroadcastBorder
+              },
+            ),
           modifier = Modifier.minimumInteractiveComponentSize().size(44.dp).testTag("sidebar_settings_button"),
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
               imageVector = Icons.Rounded.Settings,
               contentDescription = strings.actionSettings,
-              tint = Color.White,
+              tint = if (isRichTheme) tokens.textPrimary else Color.White,
               modifier = Modifier.size(19.dp),
             )
           }
@@ -646,16 +731,29 @@ private fun ChannelListColumn(
 
         Surface(
           onClick = onCloseSidebar,
-          shape = RoundedCornerShape(10.dp),
-          color = if (isReceiverTheme) ReceiverBadgeBg else BroadcastSurfaceElevated,
-          border = BorderStroke(1.dp, if (isReceiverTheme) ReceiverBorderBlue else BroadcastBorder),
+          shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+          color =
+            when {
+              isReceiverTheme -> ReceiverBadgeBg
+              isRichTheme -> tokens.cardElevated
+              else -> BroadcastSurfaceElevated
+            },
+          border =
+            BorderStroke(
+              1.dp,
+              when {
+                isReceiverTheme -> ReceiverBorderBlue
+                isRichTheme -> tokens.borderDefault
+                else -> BroadcastBorder
+              },
+            ),
           modifier = Modifier.minimumInteractiveComponentSize().size(44.dp).testTag("sidebar_close_button"),
         ) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = strings.actionClose,
-              tint = Color.White,
+              tint = if (isRichTheme) tokens.textPrimary else Color.White,
               modifier = Modifier.size(19.dp),
             )
           }
@@ -680,11 +778,13 @@ private fun ChannelListColumn(
                 if (category == CategoryKeys.VAVOO) CategoryKeys.VAVOO_GENERAL else category
               )
             },
-            shape = RoundedCornerShape(50),
+            shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(50),
             color =
               when {
                 isReceiverTheme && isSelected -> ReceiverRowFocusStart
                 isReceiverTheme -> ReceiverBadgeBg
+                isRichTheme && isSelected -> tokens.cardFocused
+                isRichTheme -> tokens.cardElevated
                 isSelected -> Color.White
                 else -> BroadcastSurfaceElevated
               },
@@ -694,6 +794,8 @@ private fun ChannelListColumn(
                 when {
                   isReceiverTheme && isSelected -> ReceiverRowFocusBorder
                   isReceiverTheme -> ReceiverBorderBlue
+                  isRichTheme && isSelected -> tokens.accentPrimary
+                  isRichTheme -> tokens.borderDefault
                   isSelected -> Color.White
                   else -> BroadcastBorder
                 },
@@ -706,6 +808,8 @@ private fun ChannelListColumn(
               color =
                 when {
                   isReceiverTheme && isSelected -> ReceiverHighlightInk
+                  isRichTheme && isSelected -> tokens.cardFocusedInk
+                  isRichTheme -> tokens.textPrimary
                   isSelected && !isReceiverTheme -> Color(0xFF090A0D)
                   else -> Color.White
                 },
@@ -732,18 +836,26 @@ private fun ChannelListColumn(
                 onUserInteraction()
                 onSelectCategory(sub.categoryKey)
               },
-              shape = RoundedCornerShape(50),
+              shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(50),
               color =
                 when {
                   isReceiverTheme && subSelected -> ReceiverRowFocusStart
                   isReceiverTheme -> ReceiverBadgeBg.copy(alpha = 0.85f)
+                  isRichTheme && subSelected -> tokens.cardFocused
+                  isRichTheme -> tokens.cardSurface
                   subSelected -> Color.White
                   else -> BroadcastSurfaceElevated
                 },
               border =
                 BorderStroke(
                   1.dp,
-                  if (subSelected) Color.White else if (isReceiverTheme) ReceiverBorderBlue else BroadcastBorder,
+                  when {
+                    subSelected && isRichTheme -> tokens.accentPrimary
+                    subSelected -> Color.White
+                    isReceiverTheme -> ReceiverBorderBlue
+                    isRichTheme -> tokens.borderDefault
+                    else -> BroadcastBorder
+                  },
                 ),
               modifier = Modifier.minimumInteractiveComponentSize().testTag("mobile_chip_${sub.categoryKey}"),
             ) {
@@ -753,6 +865,8 @@ private fun ChannelListColumn(
                 color =
                   when {
                     isReceiverTheme && subSelected -> ReceiverHighlightInk
+                    isRichTheme && subSelected -> tokens.cardFocusedInk
+                    isRichTheme -> tokens.textPrimary
                     subSelected && !isReceiverTheme -> Color(0xFF090A0D)
                     else -> Color.White
                   },
@@ -826,7 +940,7 @@ private fun ChannelListColumn(
             if (isReceiverTheme) receiverBannerCategoryLabel(state.selectedCategory, strings)
             else categoryLabel(state.selectedCategory, strings),
           style = MaterialTheme.typography.titleMedium,
-          color = BroadcastTextPrimary,
+          color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
           fontWeight = FontWeight.Bold,
         )
         SidebarActionChipButton(
@@ -1036,6 +1150,8 @@ private fun TimeshiftProgramsPickerContent(
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val context = LocalContext.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val backFocusRequester = remember { FocusRequester() }
   val firstProgramFocusRequester = remember { FocusRequester() }
 
@@ -1055,9 +1171,23 @@ private fun TimeshiftProgramsPickerContent(
     var backFocused by remember { mutableStateOf(false) }
     Surface(
       onClick = onBack,
-      shape = RoundedCornerShape(10.dp),
-      color = if (backFocused) BroadcastCardFocused else BroadcastSurfaceElevated,
-      border = BorderStroke(if (backFocused) 2.dp else 1.dp, if (backFocused) Color.White else BroadcastAmber.copy(alpha = 0.65f)),
+      shape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(10.dp),
+      color =
+        when {
+          isRichTheme && backFocused -> tokens.cardFocused
+          isRichTheme -> tokens.cardElevated
+          backFocused -> BroadcastCardFocused
+          else -> BroadcastSurfaceElevated
+        },
+      border =
+        BorderStroke(
+          if (backFocused) 2.dp else 1.dp,
+          when {
+            backFocused -> Color.White
+            isRichTheme -> tokens.timeshiftColor.copy(alpha = 0.72f)
+            else -> BroadcastAmber.copy(alpha = 0.65f)
+          },
+        ),
       modifier =
         Modifier
           .fillMaxWidth()
@@ -1082,6 +1212,14 @@ private fun TimeshiftProgramsPickerContent(
           }
           .testTag("timeshift_picker_back_button"),
     ) {
+      val backInk =
+        if (isRichTheme && backFocused) tokens.cardFocusedInk
+        else if (isRichTheme) tokens.textPrimary
+        else Color.White
+      val accentTint =
+        if (isRichTheme && backFocused) tokens.cardFocusedInk
+        else if (isRichTheme) tokens.timeshiftColor
+        else BroadcastAmber
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1090,14 +1228,14 @@ private fun TimeshiftProgramsPickerContent(
         Icon(
           painter = painterResource(R.drawable.ic_schedule),
           contentDescription = null,
-          tint = BroadcastAmber,
+          tint = accentTint,
           modifier = Modifier.size(18.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = channel.displayName(language),
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White,
+            color = backInk,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1105,7 +1243,7 @@ private fun TimeshiftProgramsPickerContent(
           Text(
             text = strings.sidebarTimeshiftProgramsTitle,
             style = MaterialTheme.typography.labelSmall,
-            color = BroadcastAmber,
+            color = accentTint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -1113,7 +1251,7 @@ private fun TimeshiftProgramsPickerContent(
         Icon(
           imageVector = Icons.Rounded.Close,
           contentDescription = strings.actionClose,
-          tint = Color.White,
+          tint = backInk,
           modifier = Modifier.size(18.dp),
         )
       }
@@ -1127,7 +1265,7 @@ private fun TimeshiftProgramsPickerContent(
         Text(
           text = strings.sidebarTimeshiftEmpty,
           style = MaterialTheme.typography.bodyMedium,
-          color = BroadcastTextSecondary,
+          color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
           modifier = Modifier.testTag("timeshift_picker_empty_text"),
         )
       }
@@ -1150,14 +1288,23 @@ private fun TimeshiftProgramsPickerContent(
             EpgTimeFormatter.formatTimeRange(prog.startMillis, prog.endMillis, state.epgTimeZoneMode)
           Surface(
             onClick = { onPlayProgram(prog) },
-            shape = RoundedCornerShape(10.dp),
+            shape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(10.dp),
             color =
-              if (itemFocused) BroadcastCardFocused
-              else BroadcastSurfaceElevated.copy(alpha = 0.72f),
+              when {
+                isRichTheme && itemFocused -> tokens.cardFocused
+                isRichTheme -> tokens.cardSurface
+                itemFocused -> BroadcastCardFocused
+                else -> BroadcastSurfaceElevated.copy(alpha = 0.72f)
+              },
             border =
               BorderStroke(
                 width = if (itemFocused) 2.dp else 1.dp,
-                color = if (itemFocused) Color.White else BroadcastBorder,
+                color =
+                  when {
+                    itemFocused -> Color.White
+                    isRichTheme -> tokens.borderDefault
+                    else -> BroadcastBorder
+                  },
               ),
             modifier =
               Modifier
@@ -1183,6 +1330,18 @@ private fun TimeshiftProgramsPickerContent(
                 }
                 .testTag("timeshift_program_item_${prog.startMillis}"),
           ) {
+            val rowInk =
+              if (isRichTheme && itemFocused) tokens.cardFocusedInk
+              else if (isRichTheme) tokens.textPrimary
+              else Color.White
+            val subInk =
+              if (isRichTheme && itemFocused) tokens.cardFocusedInk.copy(alpha = 0.8f)
+              else if (isRichTheme) tokens.textSecondary
+              else BroadcastTextSecondary
+            val timeTint =
+              if (isRichTheme && itemFocused) tokens.cardFocusedInk
+              else if (isRichTheme) tokens.timeshiftColor
+              else BroadcastAmber
             Row(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -1191,7 +1350,7 @@ private fun TimeshiftProgramsPickerContent(
               Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = null,
-                tint = if (itemFocused) Color.White else BroadcastAmber,
+                tint = if (itemFocused && !isRichTheme) Color.White else timeTint,
                 modifier = Modifier.size(18.dp),
               )
               Column(
@@ -1201,14 +1360,14 @@ private fun TimeshiftProgramsPickerContent(
                 Text(
                   text = timeRange,
                   style = MaterialTheme.typography.labelSmall,
-                  color = BroadcastAmber,
+                  color = timeTint,
                   fontWeight = FontWeight.Bold,
                   maxLines = 1,
                 )
                 Text(
                   text = prog.title,
                   style = MaterialTheme.typography.bodyMedium,
-                  color = Color.White,
+                  color = rowInk,
                   fontWeight = FontWeight.SemiBold,
                   maxLines = 2,
                   overflow = TextOverflow.Ellipsis,
@@ -1217,7 +1376,7 @@ private fun TimeshiftProgramsPickerContent(
                   Text(
                     text = prog.description,
                     style = MaterialTheme.typography.labelSmall,
-                    color = BroadcastTextSecondary,
+                    color = subInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
@@ -1242,12 +1401,17 @@ private fun SidebarActionChipButton(
   testTag: String,
   highlighted: Boolean = false,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(10.dp),
+    shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
     color =
       when {
+        isRichTheme && isFocused -> tokens.cardFocused
+        isRichTheme && highlighted -> tokens.cardSelected
+        isRichTheme -> tokens.cardElevated
         isFocused -> BroadcastCardFocused
         highlighted -> BroadcastCrimson.copy(alpha = 0.24f)
         else -> BroadcastSurfaceElevated
@@ -1255,7 +1419,14 @@ private fun SidebarActionChipButton(
     border =
       BorderStroke(
         width = if (isFocused) 2.dp else 1.dp,
-        color = if (isFocused) Color.White else if (highlighted) BroadcastCrimson else BroadcastBorder,
+        color =
+          when {
+            isFocused -> Color.White
+            isRichTheme && highlighted -> tokens.accentPrimary
+            isRichTheme -> tokens.borderDefault
+            highlighted -> BroadcastCrimson
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       Modifier
@@ -1297,7 +1468,10 @@ private fun SidebarActionChipButton(
       Text(
         text = label,
         style = MaterialTheme.typography.labelLarge,
-        color = Color.White,
+        color =
+          if (isRichTheme && isFocused) tokens.cardFocusedInk
+          else if (isRichTheme) tokens.textPrimary
+          else Color.White,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -1320,6 +1494,8 @@ private fun RecordingsSidebarContent(
 ) {
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val groupedRecordings =
     remember(state.recordings, language) {
       state.recordings.groupBy { rec ->
@@ -1354,9 +1530,19 @@ private fun RecordingsSidebarContent(
           onUserInteraction()
           onSelectCategory(CategoryKeys.ALL)
         },
-        shape = RoundedCornerShape(10.dp),
-        color = if (backFocused) BroadcastCardFocused else BroadcastSurfaceElevated,
-        border = BorderStroke(if (backFocused) 2.dp else 1.dp, if (backFocused) Color.White else BroadcastBorder),
+        shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+        color =
+          when {
+            isRichTheme && backFocused -> tokens.cardFocused
+            isRichTheme -> tokens.cardElevated
+            backFocused -> BroadcastCardFocused
+            else -> BroadcastSurfaceElevated
+          },
+        border =
+          BorderStroke(
+            if (backFocused) 2.dp else 1.dp,
+            if (backFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+          ),
         modifier =
           Modifier
             .weight(1f)
@@ -1375,7 +1561,10 @@ private fun RecordingsSidebarContent(
         Text(
           text = strings.allChannelsCategory,
           style = MaterialTheme.typography.labelMedium,
-          color = Color.White,
+          color =
+            if (isRichTheme && backFocused) tokens.cardFocusedInk
+            else if (isRichTheme) tokens.textPrimary
+            else Color.White,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -1389,9 +1578,19 @@ private fun RecordingsSidebarContent(
           onUserInteraction()
           onSecondDpadLeft()
         },
-        shape = RoundedCornerShape(10.dp),
-        color = if (catFocused) BroadcastCardFocused else BroadcastSurfaceElevated,
-        border = BorderStroke(if (catFocused) 2.dp else 1.dp, if (catFocused) Color.White else BroadcastBorder),
+        shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+        color =
+          when {
+            isRichTheme && catFocused -> tokens.cardFocused
+            isRichTheme -> tokens.cardElevated
+            catFocused -> BroadcastCardFocused
+            else -> BroadcastSurfaceElevated
+          },
+        border =
+          BorderStroke(
+            if (catFocused) 2.dp else 1.dp,
+            if (catFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+          ),
         modifier =
           Modifier
             .minimumInteractiveComponentSize()
@@ -1401,7 +1600,10 @@ private fun RecordingsSidebarContent(
         Text(
           text = strings.categoriesHeader,
           style = MaterialTheme.typography.labelMedium,
-          color = BroadcastOrange,
+          color =
+            if (isRichTheme && catFocused) tokens.cardFocusedInk
+            else if (isRichTheme) tokens.accentPrimary
+            else BroadcastOrange,
           fontWeight = FontWeight.SemiBold,
           maxLines = 1,
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1411,9 +1613,19 @@ private fun RecordingsSidebarContent(
       var closeFocused by remember { mutableStateOf(false) }
       Surface(
         onClick = onCloseSidebar,
-        shape = RoundedCornerShape(10.dp),
-        color = if (closeFocused) BroadcastCardFocused else BroadcastSurfaceElevated,
-        border = BorderStroke(if (closeFocused) 2.dp else 1.dp, if (closeFocused) Color.White else BroadcastBorder),
+        shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+        color =
+          when {
+            isRichTheme && closeFocused -> tokens.cardFocused
+            isRichTheme -> tokens.cardElevated
+            closeFocused -> BroadcastCardFocused
+            else -> BroadcastSurfaceElevated
+          },
+        border =
+          BorderStroke(
+            if (closeFocused) 2.dp else 1.dp,
+            if (closeFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+          ),
         modifier =
           Modifier
             .minimumInteractiveComponentSize()
@@ -1425,7 +1637,10 @@ private fun RecordingsSidebarContent(
           Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = strings.actionClose,
-            tint = Color.White,
+            tint =
+              if (isRichTheme && closeFocused) tokens.cardFocusedInk
+              else if (isRichTheme) tokens.textPrimary
+              else Color.White,
             modifier = Modifier.size(18.dp),
           )
         }
@@ -1441,7 +1656,7 @@ private fun RecordingsSidebarContent(
         Text(
           text = strings.noRecordingsMessage,
           style = MaterialTheme.typography.bodyMedium,
-          color = BroadcastTextSecondary,
+          color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
         )
         SidebarActionChipButton(
           label = strings.allChannelsCategory,
@@ -1491,7 +1706,7 @@ private fun RecordingsSidebarContent(
           Text(
             text = "$channelHeader (${items.size})",
             style = MaterialTheme.typography.labelMedium,
-            color = BroadcastOrange,
+            color = if (isRichTheme) tokens.accentPrimary else BroadcastOrange,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1514,14 +1729,18 @@ private fun RecordingsSidebarContent(
           val durStr = String.format(Locale.US, "%02d:%02d", durSec / 60L, durSec % 60L)
           val sizeMb = String.format(Locale.US, "%.1f MB", rec.fileSizeBytes / (1024f * 1024f))
           val dateStr = EpgTimeFormatter.formatDateTime(rec.startMillis, state.epgTimeZoneMode)
+          val rowShape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(12.dp)
 
           Row(
             modifier =
               Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(rowShape)
                 .background(
                   when {
+                    isRichTheme && isCardFocused -> tokens.cardFocused
+                    isRichTheme && isPlayingThis -> tokens.cardSelected
+                    isRichTheme -> tokens.cardSurface
                     isCardFocused -> BroadcastCardFocused
                     isPlayingThis -> Color.White.copy(alpha = 0.12f)
                     else -> BroadcastSurfaceElevated.copy(alpha = 0.65f)
@@ -1533,10 +1752,11 @@ private fun RecordingsSidebarContent(
                     when {
                       isCardFocused -> Color.White
                       isDeleteFocused -> BroadcastCrimson
-                      isPlayingThis -> BroadcastEmerald
+                      isPlayingThis -> if (isRichTheme) tokens.accentPrimary else BroadcastEmerald
+                      isRichTheme -> tokens.borderDefault
                       else -> BroadcastBorder
                     },
-                  shape = RoundedCornerShape(12.dp),
+                  shape = rowShape,
                 )
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1605,18 +1825,34 @@ private fun RecordingsSidebarContent(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+              val playBoxShape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(8.dp)
               Box(
                 modifier =
                   Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isPlayingThis) BroadcastEmerald.copy(alpha = 0.24f) else BroadcastSurface),
+                    .clip(playBoxShape)
+                    .background(
+                      when {
+                        isRichTheme && isCardFocused -> tokens.cardFocusedInk.copy(alpha = 0.14f)
+                        isRichTheme && isPlayingThis -> tokens.accentPrimary.copy(alpha = 0.24f)
+                        isRichTheme -> tokens.cardElevated
+                        isPlayingThis -> BroadcastEmerald.copy(alpha = 0.24f)
+                        else -> BroadcastSurface
+                      }
+                    ),
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
                   imageVector = Icons.Rounded.PlayArrow,
                   contentDescription = null,
-                  tint = if (isPlayingThis) BroadcastEmerald else Color.White,
+                  tint =
+                    when {
+                      isRichTheme && isCardFocused -> tokens.cardFocusedInk
+                      isRichTheme && isPlayingThis -> tokens.accentPrimary
+                      isPlayingThis -> BroadcastEmerald
+                      isRichTheme -> tokens.textPrimary
+                      else -> Color.White
+                    },
                   modifier = Modifier.size(18.dp),
                 )
               }
@@ -1627,7 +1863,10 @@ private fun RecordingsSidebarContent(
                 Text(
                   text = rec.programTitle.ifBlank { channelHeader },
                   style = MaterialTheme.typography.bodyMedium,
-                  color = Color.White,
+                  color =
+                    if (isRichTheme && isCardFocused) tokens.cardFocusedInk
+                    else if (isRichTheme) tokens.textPrimary
+                    else Color.White,
                   fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
@@ -1635,7 +1874,10 @@ private fun RecordingsSidebarContent(
                 Text(
                   text = "$dateStr • $durStr • ${rec.qualityLabel.ifBlank { "TS" }} • $sizeMb",
                   style = MaterialTheme.typography.labelSmall,
-                  color = BroadcastTextSecondary,
+                  color =
+                    if (isRichTheme && isCardFocused) tokens.cardFocusedInk.copy(alpha = 0.78f)
+                    else if (isRichTheme) tokens.textSecondary
+                    else BroadcastTextSecondary,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -1647,12 +1889,20 @@ private fun RecordingsSidebarContent(
                 onUserInteraction()
                 onDeleteRecording(rec.id)
               },
-              shape = RoundedCornerShape(10.dp),
-              color = if (isDeleteFocused) BroadcastCrimson.copy(alpha = 0.30f) else BroadcastSurface,
+              shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+              color =
+                when {
+                  isDeleteFocused -> BroadcastCrimson.copy(alpha = 0.30f)
+                  isRichTheme -> tokens.cardElevated
+                  else -> BroadcastSurface
+                },
               border =
                 BorderStroke(
                   width = if (isDeleteFocused) 2.dp else 1.dp,
-                  color = if (isDeleteFocused) Color.White else BroadcastBorder,
+                  color =
+                    if (isDeleteFocused) Color.White
+                    else if (isRichTheme) tokens.borderDefault
+                    else BroadcastBorder,
                 ),
               modifier =
                 Modifier
@@ -1805,6 +2055,8 @@ private fun CleanNexTvChannelRow(
 ) {
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
   val receiverStyle = LocalReceiverThemeStyle.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
   val isReceiverElevated = if (isReceiverTheme) isReceiverElevatedOverride else false
   val receiverHighlightColor = Color(receiverStyle.highlightTextColorArgb)
@@ -1812,20 +2064,31 @@ private fun CleanNexTvChannelRow(
   val receiverEpgColor = Color(receiverStyle.epgColorArgb)
 
   val scale by animateFloatAsState(
-    targetValue = if (isReceiverElevated) 1.036f else 1f,
+    targetValue =
+      when {
+        isReceiverElevated -> 1.036f
+        isRichTheme && isFocused -> tokens.focusScale
+        else -> 1f
+      },
     animationSpec = tween(durationMillis = 120),
     label = "channel_row_scale",
   )
 
   val borderColor =
-    if (isReceiverTheme) {
-      Color.Transparent
-    } else {
-      when {
-        isFocused -> Color.White
-        isSelected -> Color.White.copy(alpha = 0.65f)
-        else -> BroadcastBorder.copy(alpha = 0.45f)
-      }
+    when {
+      isReceiverTheme -> Color.Transparent
+      isRichTheme ->
+        when {
+          isFocused -> tokens.borderFocused
+          isSelected -> tokens.borderSelected
+          else -> tokens.borderDefault
+        }
+      else ->
+        when {
+          isFocused -> Color.White
+          isSelected -> Color.White.copy(alpha = 0.65f)
+          else -> BroadcastBorder.copy(alpha = 0.45f)
+        }
     }
 
   val rowBgModifier =
@@ -1919,6 +2182,24 @@ private fun CleanNexTvChannelRow(
             }
           }
         }
+    } else if (isRichTheme) {
+      val containerColor =
+        when {
+          isFocused -> tokens.cardFocused
+          isSelected -> tokens.cardSelected
+          else -> tokens.cardSurface
+        }
+      Modifier
+        .background(containerColor)
+        .drawBehind {
+          if (isFocused && tokens.showAccentHairline) {
+            drawRect(
+              brush = tokens.accentHairlineBrush,
+              topLeft = Offset.Zero,
+              size = Size(size.width, 1.5.dp.toPx()),
+            )
+          }
+        }
     } else {
       val containerColor =
         when {
@@ -1929,17 +2210,29 @@ private fun CleanNexTvChannelRow(
       Modifier.background(containerColor)
     }
 
-  val cornerShape = RoundedCornerShape(if (isReceiverTheme) 0.dp else 12.dp)
+  val cornerShape =
+    when {
+      isReceiverTheme -> RoundedCornerShape(0.dp)
+      isRichTheme -> tokens.rowShape
+      else -> RoundedCornerShape(12.dp)
+    }
 
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .zIndex(if (isReceiverElevated) 6f else if (isPrecedingFocused) 2f else 0f)
-        .padding(horizontal = if (isReceiverTheme) 0.dp else 0.dp)
+        .zIndex(
+          when {
+            isReceiverElevated -> 6f
+            isPrecedingFocused -> 2f
+            isRichTheme && isFocused -> 4f
+            else -> 0f
+          }
+        )
+        .padding(horizontal = 0.dp)
         .graphicsLayer {
           scaleX = scale
-          scaleY = if (isReceiverElevated) 1.07f else 1f
+          scaleY = if (isReceiverElevated) 1.07f else scale
           translationY = if (isReceiverElevated) -2.dp.toPx() else 0f
         }
         .heightIn(min = if (isReceiverTheme) 58.dp else 66.dp)
@@ -2046,6 +2339,65 @@ private fun CleanNexTvChannelRow(
           fontSize = 15.sp,
         )
       }
+    } else if (isRichTheme) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        val indicatorTint = if (isFocused) tokens.cardFocusedInk else tokens.accentPrimary
+        when (tokens.activeIndicatorStyle) {
+          ThemeActiveIndicatorStyle.CINEMA_GOLD_BAR ->
+            Box(
+              modifier =
+                Modifier
+                  .size(width = 3.5.dp, height = 30.dp)
+                  .clip(RoundedCornerShape(50))
+                  .background(if (isSelected || isFocused) indicatorTint else Color.Transparent),
+            )
+          ThemeActiveIndicatorStyle.NEON_PULSE_DOT ->
+            Box(
+              modifier =
+                Modifier
+                  .size(8.dp)
+                  .clip(CircleShape)
+                  .background(if (isSelected || isFocused) indicatorTint else Color.Transparent),
+            )
+          ThemeActiveIndicatorStyle.AURORA_PILL ->
+            Box(
+              modifier =
+                Modifier
+                  .size(width = 4.dp, height = 26.dp)
+                  .clip(CircleShape)
+                  .background(if (isSelected || isFocused) indicatorTint else Color.Transparent),
+            )
+          else -> Unit
+        }
+        Box(
+          modifier =
+            Modifier
+              .clip(tokens.pillShape)
+              .background(
+                when {
+                  isFocused -> tokens.cardFocusedInk.copy(alpha = 0.16f)
+                  isSelected -> tokens.accentPrimary.copy(alpha = 0.22f)
+                  else -> tokens.cardElevated
+                }
+              )
+              .padding(horizontal = 6.dp, vertical = 3.dp),
+        ) {
+          Text(
+            text = channelNumber.coerceAtLeast(1).toString().padStart(2, '0'),
+            style = MaterialTheme.typography.labelSmall,
+            color =
+              when {
+                isFocused -> tokens.cardFocusedInk
+                isSelected -> tokens.accentPrimary
+                else -> tokens.textSecondary
+              },
+            fontWeight = FontWeight.ExtraBold,
+          )
+        }
+      }
     }
 
     if (isReceiverTheme) {
@@ -2059,6 +2411,23 @@ private fun CleanNexTvChannelRow(
         isCircular = false,
         isHighlighted = isReceiverElevated || isSelected,
         transparentBackground = true,
+      )
+    } else if (isRichTheme) {
+      ChannelLogoBadge(
+        logoUrl = logoUrl,
+        channelName = channelName,
+        size = 42.dp,
+        cornerRadius = tokens.logoCornerRadius,
+        shapeOverride = tokens.logoShape,
+        isCircular = false,
+        isHighlighted = isFocused || isSelected,
+        borderColorOverride =
+          when {
+            isFocused -> tokens.cardFocusedInk
+            isSelected -> tokens.accentPrimary
+            else -> tokens.borderDefault
+          },
+        transparentBackground = tokens.logoTransparentBg,
       )
     } else {
       ChannelLogoBadge(
@@ -2078,6 +2447,8 @@ private fun CleanNexTvChannelRow(
           when {
             isReceiverElevated -> receiverHighlightColor
             isReceiverTheme -> receiverNameColor
+            isRichTheme && isFocused -> tokens.cardFocusedInk
+            isRichTheme -> tokens.textPrimary
             else -> Color.White
           },
         fontWeight = if (isReceiverTheme) FontWeight.ExtraBold else FontWeight.Bold,
@@ -2085,6 +2456,7 @@ private fun CleanNexTvChannelRow(
           when {
             isReceiverElevated -> receiverStyle.highlightNameSizeSp.sp
             isReceiverTheme -> receiverStyle.channelNameSizeSp.sp
+            isRichTheme -> (15f * tokens.fontScaleMultiplier).sp
             else -> 15.sp
           },
         maxLines = 1,
@@ -2097,12 +2469,17 @@ private fun CleanNexTvChannelRow(
           when {
             isReceiverElevated -> receiverHighlightColor.copy(alpha = 0.88f)
             isReceiverTheme -> receiverEpgColor
+            isRichTheme && isFocused -> tokens.cardFocusedInk.copy(alpha = 0.82f)
+            isRichTheme -> tokens.textSecondary
             isFocused -> Color.White.copy(alpha = 0.96f)
             else -> BroadcastTextSecondary
           },
         fontSize =
-          if (isReceiverTheme) receiverStyle.epgSizeSp.sp
-          else MaterialTheme.typography.bodySmall.fontSize,
+          when {
+            isReceiverTheme -> receiverStyle.epgSizeSp.sp
+            isRichTheme -> (12f * tokens.fontScaleMultiplier).sp
+            else -> MaterialTheme.typography.bodySmall.fontSize
+          },
         fontWeight = if (isReceiverElevated) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -2167,12 +2544,19 @@ private fun CleanNexTvChannelRow(
           modifier =
             Modifier
               .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(8.dp))
+              .clip(if (isRichTheme) tokens.pillShape else RoundedCornerShape(8.dp))
               .clickable(onClick = onOpenTimeshift)
               .padding(horizontal = 4.dp, vertical = 6.dp)
               .testTag("sidebar_timeshift_btn_${channelId}"),
           contentAlignment = Alignment.Center,
         ) {
+          val tsTint =
+            when {
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.timeshiftColor
+              isFocused -> Color.White
+              else -> BroadcastAmber
+            }
           Row(
             horizontalArrangement = Arrangement.spacedBy(1.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2180,13 +2564,13 @@ private fun CleanNexTvChannelRow(
             Icon(
               painter = painterResource(R.drawable.ic_schedule),
               contentDescription = timeshiftIconDesc,
-              tint = if (isFocused) Color.White else BroadcastAmber,
+              tint = tsTint,
               modifier = Modifier.size(15.dp),
             )
             Icon(
               painter = painterResource(R.drawable.ic_chevron_right),
               contentDescription = null,
-              tint = if (isFocused) Color.White else BroadcastAmber,
+              tint = tsTint,
               modifier = Modifier.size(15.dp),
             )
           }
@@ -2214,6 +2598,8 @@ private fun PlaylistCategoryDrawer(
 ) {
   val strings = LocalAppStrings.current
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val isVavooSelected =
     selectedCategory == CategoryKeys.VAVOO ||
       PlaylistRepository.VavooSubCategory.fromKey(selectedCategory) != null
@@ -2228,12 +2614,17 @@ private fun PlaylistCategoryDrawer(
     }
 
   val drawerBgModifier =
-    if (isReceiverTheme) {
-      Modifier.background(Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom)))
-    } else {
-      Modifier
-        .background(Color(0xF5090A0D))
-        .border(1.dp, BroadcastBorder)
+    when {
+      isReceiverTheme ->
+        Modifier.background(Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom)))
+      isRichTheme ->
+        Modifier
+          .background(tokens.sidebarBrush)
+          .border(1.dp, tokens.borderSelected)
+      else ->
+        Modifier
+          .background(Color(0xF5090A0D))
+          .border(1.dp, BroadcastBorder)
     }
 
   @OptIn(ExperimentalFoundationApi::class)
@@ -2251,6 +2642,16 @@ private fun PlaylistCategoryDrawer(
           .testTag("playlist_category_drawer"),
       verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
+    if (isRichTheme && tokens.showAccentHairline) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(2.5.dp)
+            .clip(RoundedCornerShape(50))
+            .background(tokens.accentHairlineBrush)
+      )
+    }
     if (showCompactBackButton) {
       Surface(
         onClick = {
@@ -2258,9 +2659,22 @@ private fun PlaylistCategoryDrawer(
           onUserInteraction()
           onStepBackToChannels()
         },
-        shape = RoundedCornerShape(10.dp),
-        color = if (isReceiverTheme) ReceiverHeaderStart else BroadcastSurfaceElevated,
-        border = BorderStroke(1.dp, if (isReceiverTheme) ReceiverRowFocusBorder else BroadcastBorder),
+        shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+        color =
+          when {
+            isReceiverTheme -> ReceiverHeaderStart
+            isRichTheme -> tokens.cardElevated
+            else -> BroadcastSurfaceElevated
+          },
+        border =
+          BorderStroke(
+            1.dp,
+            when {
+              isReceiverTheme -> ReceiverRowFocusBorder
+              isRichTheme -> tokens.borderSelected
+              else -> BroadcastBorder
+            },
+          ),
         modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("drawer_back_to_channels_button"),
       ) {
         Row(
@@ -2271,13 +2685,13 @@ private fun PlaylistCategoryDrawer(
           Text(
             text = strings.actionChannels,
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White,
+            color = if (isRichTheme) tokens.textPrimary else Color.White,
             fontWeight = FontWeight.Bold,
           )
           Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = strings.actionClose,
-            tint = Color.White,
+            tint = if (isRichTheme) tokens.accentPrimary else Color.White,
             modifier = Modifier.size(18.dp),
           )
         }
@@ -2301,12 +2715,30 @@ private fun PlaylistCategoryDrawer(
           fontWeight = FontWeight.ExtraBold,
         )
       }
+    } else if (isRichTheme) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(tokens.pillShape)
+            .background(tokens.cardElevated)
+            .border(1.dp, tokens.borderDefault, tokens.pillShape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = strings.categoriesHeader,
+          style = MaterialTheme.typography.labelLarge,
+          color = tokens.accentPrimary,
+          fontWeight = FontWeight.ExtraBold,
+        )
+      }
     }
 
     Text(
       text = strings.customPlaylistsHeader,
       style = MaterialTheme.typography.labelMedium,
-      color = Color.White,
+      color = if (isRichTheme) tokens.textSecondary else Color.White,
       fontWeight = FontWeight.Bold,
       modifier = Modifier.padding(horizontal = 6.dp),
     )
@@ -2336,7 +2768,12 @@ private fun PlaylistCategoryDrawer(
     }
 
     HorizontalDivider(
-      color = if (isReceiverTheme) ReceiverBorderBlue.copy(alpha = 0.55f) else BroadcastBorder,
+      color =
+        when {
+          isReceiverTheme -> ReceiverBorderBlue.copy(alpha = 0.55f)
+          isRichTheme -> tokens.borderDefault
+          else -> BroadcastBorder
+        },
       modifier = Modifier.padding(vertical = 6.dp),
     )
 
@@ -2377,9 +2814,9 @@ private fun PlaylistCategoryDrawer(
           },
         iconTint =
           when (category) {
-            CategoryKeys.FAVORITES -> BroadcastAmber
-            CategoryKeys.RECORDINGS -> BroadcastLiveDot
-            else -> Color.White
+            CategoryKeys.FAVORITES -> if (isRichTheme) tokens.timeshiftColor else BroadcastAmber
+            CategoryKeys.RECORDINGS -> if (isRichTheme) tokens.liveDotColor else BroadcastLiveDot
+            else -> if (isRichTheme) tokens.textPrimary else Color.White
           },
         focusRequester = null,
         channelListFocusRequester = channelListFocusRequester,
@@ -2439,7 +2876,12 @@ private fun PlaylistCategoryDrawer(
             label = categoryLabel(sub.categoryKey, strings),
             isSelected = subSelected,
             iconPainter = rememberVectorPainter(Icons.Rounded.PlayArrow),
-            iconTint = if (isReceiverTheme) ReceiverHeaderArrowBg else BroadcastEmerald,
+            iconTint =
+              when {
+                isReceiverTheme -> ReceiverHeaderArrowBg
+                isRichTheme -> tokens.accentPrimary
+                else -> BroadcastEmerald
+              },
             focusRequester = if (subIdx == 0) firstVavooSubFocusRequester else null,
             channelListFocusRequester = channelListFocusRequester,
             onStepRight = {
@@ -2457,7 +2899,12 @@ private fun PlaylistCategoryDrawer(
     }
 
     HorizontalDivider(
-      color = if (isReceiverTheme) ReceiverBorderBlue.copy(alpha = 0.55f) else BroadcastBorder,
+      color =
+        when {
+          isReceiverTheme -> ReceiverBorderBlue.copy(alpha = 0.55f)
+          isRichTheme -> tokens.borderDefault
+          else -> BroadcastBorder
+        },
       modifier = Modifier.padding(vertical = 6.dp),
     )
 
@@ -2466,7 +2913,7 @@ private fun PlaylistCategoryDrawer(
       label = strings.actionSettings,
       isSelected = false,
       iconPainter = rememberVectorPainter(Icons.Rounded.Settings),
-      iconTint = Color.White,
+      iconTint = if (isRichTheme) tokens.textPrimary else Color.White,
       focusRequester = null,
       channelListFocusRequester = channelListFocusRequester,
       onStepRight = {
@@ -2488,7 +2935,12 @@ private fun PlaylistCategoryDrawer(
       Text(
         text = strings.drawerHint,
         style = MaterialTheme.typography.labelSmall,
-        color = if (isReceiverTheme) ReceiverTextSecondary else BroadcastTextSecondary,
+        color =
+          when {
+            isReceiverTheme -> ReceiverTextSecondary
+            isRichTheme -> tokens.textSecondary
+            else -> BroadcastTextSecondary
+          },
         modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp),
       )
     }
@@ -2512,43 +2964,64 @@ private fun DrawerItemRow(
 ) {
   val itemContext = LocalContext.current
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
 
   val scale by animateFloatAsState(
-    targetValue = if (isReceiverTheme && isFocused) 1.03f else 1f,
+    targetValue =
+      when {
+        isReceiverTheme && isFocused -> 1.03f
+        isRichTheme && isFocused -> tokens.focusScale
+        else -> 1f
+      },
     animationSpec = tween(durationMillis = 120),
     label = "drawer_item_scale",
   )
 
   val surfaceColor =
-    if (isReceiverTheme) {
-      when {
-        isFocused -> ReceiverRowFocusStart
-        isSelected -> ReceiverHeaderStart.copy(alpha = 0.55f)
-        else -> ReceiverRowBg
-      }
-    } else {
-      when {
-        isFocused -> BroadcastCardFocused
-        isSelected -> Color.White.copy(alpha = 0.14f)
-        else -> BroadcastSurfaceElevated
-      }
+    when {
+      isReceiverTheme ->
+        when {
+          isFocused -> ReceiverRowFocusStart
+          isSelected -> ReceiverHeaderStart.copy(alpha = 0.55f)
+          else -> ReceiverRowBg
+        }
+      isRichTheme ->
+        when {
+          isFocused -> tokens.cardFocused
+          isSelected -> tokens.cardSelected
+          else -> tokens.cardSurface
+        }
+      else ->
+        when {
+          isFocused -> BroadcastCardFocused
+          isSelected -> Color.White.copy(alpha = 0.14f)
+          else -> BroadcastSurfaceElevated
+        }
     }
 
   val borderColor =
-    if (isReceiverTheme) {
-      when {
-        isFocused -> ReceiverRowFocusBorder
-        isSelected -> ReceiverRowFocusBorder.copy(alpha = 0.7f)
-        else -> ReceiverBorderBlue.copy(alpha = 0.45f)
-      }
-    } else {
-      if (isFocused) Color.White else if (isSelected) Color.White.copy(alpha = 0.65f) else BroadcastBorder
+    when {
+      isReceiverTheme ->
+        when {
+          isFocused -> ReceiverRowFocusBorder
+          isSelected -> ReceiverRowFocusBorder.copy(alpha = 0.7f)
+          else -> ReceiverBorderBlue.copy(alpha = 0.45f)
+        }
+      isRichTheme ->
+        when {
+          isFocused -> tokens.borderFocused
+          isSelected -> tokens.borderSelected
+          else -> tokens.borderDefault
+        }
+      else ->
+        if (isFocused) Color.White else if (isSelected) Color.White.copy(alpha = 0.65f) else BroadcastBorder
     }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(10.dp),
+    shape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(10.dp),
     color = surfaceColor,
     border =
       BorderStroke(
@@ -2594,7 +3067,10 @@ private fun DrawerItemRow(
           tint =
             when {
               isReceiverTheme && isFocused -> ReceiverHighlightInk
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme && isSelected -> tokens.accentPrimary
               isSelected || isFocused || isReceiverTheme -> iconTint
+              isRichTheme -> tokens.textSecondary
               else -> BroadcastTextSecondary
             },
           modifier = Modifier.size(18.dp),
@@ -2606,6 +3082,8 @@ private fun DrawerItemRow(
         color =
           when {
             isReceiverTheme && isFocused -> ReceiverHighlightInk
+            isRichTheme && isFocused -> tokens.cardFocusedInk
+            isRichTheme -> tokens.textPrimary
             isFocused || isSelected || isReceiverTheme -> Color.White
             else -> BroadcastTextPrimary
           },
@@ -2621,6 +3099,8 @@ private fun DrawerItemRow(
           tint =
             when {
               isReceiverTheme && isFocused -> ReceiverHighlightInk
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.textSecondary
               isFocused || isReceiverTheme -> Color.White
               else -> BroadcastTextSecondary
             },
@@ -2633,6 +3113,8 @@ private fun DrawerItemRow(
           tint =
             when {
               isReceiverTheme && isFocused -> ReceiverHighlightInk
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.accentPrimary
               isReceiverTheme -> Color.White
               else -> BroadcastEmerald
             },

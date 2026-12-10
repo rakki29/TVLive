@@ -102,7 +102,10 @@ data class RemotePreferences(
 
 enum class AppThemeMode(val key: String) {
   DEFAULT("default"),
-  RECEIVER("receiver");
+  RECEIVER("receiver"),
+  CINEMA_OLED("cinema_oled"),
+  NEON_PULSE("neon_pulse"),
+  AURORA_GLASS("aurora_glass");
 
   companion object {
     fun fromKey(raw: String?): AppThemeMode =

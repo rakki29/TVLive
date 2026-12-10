@@ -7,16 +7,25 @@ import com.example.R
 import com.example.config.AppConstants
 import com.example.i18n.AppLanguage
 import com.example.i18n.AppStringsProvider
+import com.example.model.AllCustomThemeStyles
+import com.example.model.AuroraThemeStylePreferences
+import com.example.model.AuroraTintVariant
 import com.example.model.Channel
 import com.example.model.ChannelEpg
+import com.example.model.CinemaAccentVariant
+import com.example.model.CinemaThemeStylePreferences
 import com.example.model.DpadUpDownAction
 import com.example.model.EpgProgram
 import com.example.model.EpgTimeZoneMode
+import com.example.model.NeonPaletteVariant
+import com.example.model.NeonThemeStylePreferences
 import com.example.model.OkButtonAction
 import com.example.model.PlaylistData
 import com.example.model.PlaylistSource
 import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.RemotePreferences
+import com.example.model.ThemeFontScale
+import com.example.model.ThemeGlassOpacity
 import com.example.network.ChannelSourceOverride
 import com.example.network.DohProvider
 import com.example.network.NetworkPreferences
@@ -52,6 +61,7 @@ class PlaylistRepository(private val context: Context) {
     val epgTimeZoneMode: EpgTimeZoneMode = EpgTimeZoneMode.MOROCCO,
     val themeMode: com.example.model.AppThemeMode = com.example.model.AppThemeMode.DEFAULT,
     val receiverThemeStyle: ReceiverThemeStylePreferences = ReceiverThemeStylePreferences(),
+    val customThemeStyles: AllCustomThemeStyles = AllCustomThemeStyles(),
     val playlistSources: List<PlaylistSource>,
     val activeSource: PlaylistSource,
     val playlistData: PlaylistData,
@@ -440,6 +450,95 @@ class PlaylistRepository(private val context: Context) {
         .apply()
     } catch (t: Throwable) {
       AppLogger.logError("saveReceiverThemeStyle", t)
+    }
+  }
+
+  fun getCustomThemeStyles(): AllCustomThemeStyles =
+    try {
+      val raw = prefs.getString(AppConstants.KEY_CUSTOM_THEME_STYLES_JSON, null)
+      if (raw.isNullOrBlank()) {
+        AllCustomThemeStyles()
+      } else {
+        val root = JSONObject(raw)
+        val cin = root.optJSONObject("cinema")
+        val neo = root.optJSONObject("neon")
+        val aur = root.optJSONObject("aurora")
+        AllCustomThemeStyles(
+          cinema =
+            if (cin != null) {
+              CinemaThemeStylePreferences(
+                accentVariant = CinemaAccentVariant.fromKey(cin.optString("accent", "")),
+                glassOpacity = ThemeGlassOpacity.fromKey(cin.optString("opacity", ThemeGlassOpacity.DEEP.key)),
+                showGoldShimmer = cin.optBoolean("shimmer", true),
+                fontScale = ThemeFontScale.fromKey(cin.optString("fontScale", "")),
+              )
+            } else {
+              CinemaThemeStylePreferences()
+            },
+          neon =
+            if (neo != null) {
+              NeonThemeStylePreferences(
+                paletteVariant = NeonPaletteVariant.fromKey(neo.optString("palette", "")),
+                angularGeometry = neo.optBoolean("angular", true),
+                showNeonGlow = neo.optBoolean("glow", true),
+                fontScale = ThemeFontScale.fromKey(neo.optString("fontScale", "")),
+              )
+            } else {
+              NeonThemeStylePreferences()
+            },
+          aurora =
+            if (aur != null) {
+              AuroraThemeStylePreferences(
+                tintVariant = AuroraTintVariant.fromKey(aur.optString("tint", "")),
+                glassOpacity = ThemeGlassOpacity.fromKey(aur.optString("opacity", ThemeGlassOpacity.BALANCED.key)),
+                pillShapes = aur.optBoolean("pills", true),
+                fontScale = ThemeFontScale.fromKey(aur.optString("fontScale", "")),
+              )
+            } else {
+              AuroraThemeStylePreferences()
+            },
+        )
+      }
+    } catch (t: Throwable) {
+      AppLogger.logError("getCustomThemeStyles", t)
+      AllCustomThemeStyles()
+    }
+
+  fun saveCustomThemeStyles(styles: AllCustomThemeStyles) {
+    try {
+      val root =
+        JSONObject().apply {
+          put(
+            "cinema",
+            JSONObject().apply {
+              put("accent", styles.cinema.accentVariant.key)
+              put("opacity", styles.cinema.glassOpacity.key)
+              put("shimmer", styles.cinema.showGoldShimmer)
+              put("fontScale", styles.cinema.fontScale.key)
+            },
+          )
+          put(
+            "neon",
+            JSONObject().apply {
+              put("palette", styles.neon.paletteVariant.key)
+              put("angular", styles.neon.angularGeometry)
+              put("glow", styles.neon.showNeonGlow)
+              put("fontScale", styles.neon.fontScale.key)
+            },
+          )
+          put(
+            "aurora",
+            JSONObject().apply {
+              put("tint", styles.aurora.tintVariant.key)
+              put("opacity", styles.aurora.glassOpacity.key)
+              put("pills", styles.aurora.pillShapes)
+              put("fontScale", styles.aurora.fontScale.key)
+            },
+          )
+        }
+      prefs.edit().putString(AppConstants.KEY_CUSTOM_THEME_STYLES_JSON, root.toString()).apply()
+    } catch (t: Throwable) {
+      AppLogger.logError("saveCustomThemeStyles", t)
     }
   }
 
@@ -900,6 +999,7 @@ class PlaylistRepository(private val context: Context) {
       val epgTimeZoneMode = getEpgTimeZoneMode()
       val themeMode = getThemeMode()
       val receiverThemeStyle = getReceiverThemeStyle()
+      val customThemeStyles = getCustomThemeStyles()
       NetworkRuntimeConfig.update(networkPrefs)
       com.example.player.FranceTntStreamResolver.onRememberedUrlsChanged = { updatedMap ->
         saveRememberedFranceUrls(updatedMap)
@@ -918,6 +1018,7 @@ class PlaylistRepository(private val context: Context) {
         epgTimeZoneMode = epgTimeZoneMode,
         themeMode = themeMode,
         receiverThemeStyle = receiverThemeStyle,
+        customThemeStyles = customThemeStyles,
         playlistSources = sources,
         activeSource = activeSource,
         playlistData = playlist,

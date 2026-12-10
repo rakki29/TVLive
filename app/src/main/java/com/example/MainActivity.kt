@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
       MubasherTvTheme(
         themeMode = uiState.themeMode,
         receiverThemeStyle = uiState.receiverThemeStyle,
+        customThemeStyles = uiState.customThemeStyles,
       ) {
         // Single stable BackHandler for system gesture back on phones; never thrashes OnBackPressedDispatcher
         BackHandler(enabled = true) {

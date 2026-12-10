@@ -70,6 +70,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAppStrings
@@ -93,6 +94,7 @@ import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeMode
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.ui.theme.ReceiverBadgeBg
 import com.example.ui.theme.ReceiverBorderBlue
 import com.example.ui.theme.ReceiverHeaderEnd
@@ -214,16 +216,28 @@ fun BottomInfoBar(
         val isCompact = maxWidth < 600.dp
         val barWidthFraction = if (isCompact) 0.98f else 0.72f
         val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+        val tokens = LocalAppThemeTokens.current
+        val richTheme = tokens.isRichCustomTheme
+        val barShape = if (richTheme) tokens.infoBarShape else RoundedCornerShape(18.dp)
 
         val barBackgroundModifier =
-          if (isReceiverTheme) {
-            Modifier
-              .background(Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom)))
-              .border(1.5.dp, ReceiverBorderBlue, RoundedCornerShape(18.dp))
-          } else {
-            Modifier
-              .background(BroadcastSurfaceGlass)
-              .border(1.dp, BroadcastBorder, RoundedCornerShape(18.dp))
+          when {
+            richTheme ->
+              Modifier
+                .background(tokens.infoBarBrush)
+                .border(
+                  width = if (tokens.showGlowBorder) 1.5.dp else 1.dp,
+                  color = if (tokens.showGlowBorder) tokens.borderSelected else tokens.borderDefault,
+                  shape = barShape,
+                )
+            isReceiverTheme ->
+              Modifier
+                .background(Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom)))
+                .border(1.5.dp, ReceiverBorderBlue, RoundedCornerShape(18.dp))
+            else ->
+              Modifier
+                .background(BroadcastSurfaceGlass)
+                .border(1.dp, BroadcastBorder, RoundedCornerShape(18.dp))
           }
 
         Column(
@@ -231,7 +245,7 @@ fun BottomInfoBar(
             Modifier
               .fillMaxWidth(barWidthFraction)
               .widthIn(min = 280.dp, max = 660.dp)
-              .clip(RoundedCornerShape(18.dp))
+              .clip(barShape)
               .then(barBackgroundModifier)
               .padding(
                 horizontal = if (isCompact) 11.dp else 14.dp,
@@ -240,32 +254,57 @@ fun BottomInfoBar(
               .testTag("bottom_info_bar"),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          if (richTheme && tokens.showAccentHairline) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(2.5.dp)
+                  .clip(CircleShape)
+                  .background(tokens.accentHairlineBrush),
+            )
+          }
           // 1. Prominent Larger Channel Logo + Name + Program + Clock
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp),
           ) {
-            if (isReceiverTheme) {
-              ChannelLogoBadge(
-                logoUrl = channel?.logoUrl.orEmpty(),
-                channelName = headerTitle,
-                width = if (isCompact) 68.dp else 92.dp,
-                height = if (isCompact) 46.dp else 60.dp,
-                cornerRadius = 6.dp,
-                innerPadding = 0.dp,
-                isCircular = false,
-                isHighlighted = true,
-                transparentBackground = true,
-              )
-            } else {
-              ChannelLogoBadge(
-                logoUrl = channel?.logoUrl.orEmpty(),
-                channelName = headerTitle,
-                size = if (isCompact) 52.dp else 70.dp,
-                isCircular = false,
-                isHighlighted = true,
-              )
+            when {
+              richTheme ->
+                ChannelLogoBadge(
+                  logoUrl = channel?.logoUrl.orEmpty(),
+                  channelName = headerTitle,
+                  width = if (isCompact) 62.dp else 82.dp,
+                  height = if (isCompact) 44.dp else 56.dp,
+                  cornerRadius = tokens.logoCornerRadius,
+                  innerPadding = if (tokens.logoTransparentBg) 1.dp else 3.dp,
+                  isCircular = false,
+                  isHighlighted = true,
+                  borderColorOverride = tokens.accentPrimary.copy(alpha = 0.72f),
+                  transparentBackground = tokens.logoTransparentBg,
+                  shapeOverride = tokens.logoShape,
+                )
+              isReceiverTheme ->
+                ChannelLogoBadge(
+                  logoUrl = channel?.logoUrl.orEmpty(),
+                  channelName = headerTitle,
+                  width = if (isCompact) 68.dp else 92.dp,
+                  height = if (isCompact) 46.dp else 60.dp,
+                  cornerRadius = 6.dp,
+                  innerPadding = 0.dp,
+                  isCircular = false,
+                  isHighlighted = true,
+                  transparentBackground = true,
+                )
+              else ->
+                ChannelLogoBadge(
+                  logoUrl = channel?.logoUrl.orEmpty(),
+                  channelName = headerTitle,
+                  size = if (isCompact) 52.dp else 70.dp,
+                  isCircular = false,
+                  isHighlighted = true,
+                )
             }
 
             Column(
@@ -276,13 +315,15 @@ fun BottomInfoBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
               ) {
+                val numBadgeShape = if (richTheme) tokens.pillShape else RoundedCornerShape(6.dp)
                 Box(
                   modifier =
                     Modifier
-                      .clip(RoundedCornerShape(6.dp))
+                      .clip(numBadgeShape)
                       .background(
                         when {
                           playingRecording != null -> Brush.horizontalGradient(listOf(BroadcastAmber, BroadcastAmber))
+                          richTheme -> tokens.numberBadgeBrush
                           isReceiverTheme -> Brush.horizontalGradient(listOf(ReceiverHeaderStart, ReceiverHeaderEnd))
                           else -> Brush.horizontalGradient(listOf(Color.White, Color.White))
                         }
@@ -292,37 +333,56 @@ fun BottomInfoBar(
                   Text(
                     text =
                       if (channel != null && playingRecording == null) {
-                        if (isReceiverTheme) channel.number.coerceAtLeast(1).toString().padStart(4, '0')
-                        else channel.number.toString().padStart(2, '0')
+                        when {
+                          isReceiverTheme -> channel.number.coerceAtLeast(1).toString().padStart(4, '0')
+                          richTheme -> channel.number.coerceAtLeast(1).toString().padStart(3, '0')
+                          else -> channel.number.toString().padStart(2, '0')
+                        }
                       } else {
                         "REC"
                       },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isReceiverTheme && playingRecording == null) Color.White else Color(0xFF090A0D),
+                    color =
+                      when {
+                        playingRecording != null -> Color(0xFF090A0D)
+                        richTheme -> tokens.numberBadgeTextColor
+                        isReceiverTheme -> Color.White
+                        else -> Color(0xFF090A0D)
+                      },
                     fontWeight = FontWeight.ExtraBold,
                   )
                 }
 
+                val titleStyle =
+                  if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
                 Text(
                   text = headerTitle,
-                  style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                  color = BroadcastTextPrimary,
+                  style =
+                    if (richTheme) titleStyle.copy(fontSize = titleStyle.fontSize * tokens.fontScaleMultiplier)
+                    else titleStyle,
+                  color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
                   fontWeight = FontWeight.Bold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   modifier = Modifier.weight(1f, fill = false),
                 )
 
+                val statusPillShape = if (richTheme) tokens.pillShape else RoundedCornerShape(50)
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
                   modifier =
                     Modifier
-                      .clip(RoundedCornerShape(50))
-                      .background(BroadcastSurfaceElevated)
+                      .clip(statusPillShape)
+                      .background(if (richTheme) tokens.cardElevated else BroadcastSurfaceElevated)
                       .border(
                         1.dp,
-                        if (playbackProgress.isTimeshifted) BroadcastAmber else BroadcastBorder,
-                        RoundedCornerShape(50),
+                        when {
+                          playbackProgress.isTimeshifted && richTheme -> tokens.timeshiftColor
+                          playbackProgress.isTimeshifted -> BroadcastAmber
+                          richTheme -> tokens.accentPrimary.copy(alpha = 0.6f)
+                          else -> BroadcastBorder
+                        },
+                        statusPillShape,
                       )
                       .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
@@ -331,7 +391,14 @@ fun BottomInfoBar(
                       Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (playbackProgress.isTimeshifted) BroadcastAmber else BroadcastLiveDot)
+                        .background(
+                          when {
+                            playbackProgress.isTimeshifted && richTheme -> tokens.timeshiftColor
+                            playbackProgress.isTimeshifted -> BroadcastAmber
+                            richTheme -> tokens.liveDotColor
+                            else -> BroadcastLiveDot
+                          }
+                        )
                   )
                   Spacer(modifier = Modifier.width(4.dp))
                   Text(
@@ -348,18 +415,19 @@ fun BottomInfoBar(
                 }
 
                 if (hasDvrTimeshift) {
+                  val tsColor = if (richTheme) tokens.timeshiftColor else BroadcastEmerald
                   Box(
                     modifier =
                       Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(BroadcastEmerald.copy(alpha = 0.2f))
-                        .border(1.dp, BroadcastEmerald.copy(alpha = 0.7f), RoundedCornerShape(50))
+                        .clip(statusPillShape)
+                        .background(tsColor.copy(alpha = 0.2f))
+                        .border(1.dp, tsColor.copy(alpha = 0.7f), statusPillShape)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                   ) {
                     Text(
                       text = strings.timeshiftDynamicBadge(timeshiftWindowLabel),
                       style = MaterialTheme.typography.labelSmall,
-                      color = BroadcastEmerald,
+                      color = tsColor,
                       fontWeight = FontWeight.Bold,
                     )
                   }
@@ -368,13 +436,14 @@ fun BottomInfoBar(
                 if (activeRecording != null) {
                   val recSec = activeRecording.elapsedSeconds.coerceAtLeast(0L)
                   val recTimer = String.format(Locale.US, "%02d:%02d", recSec / 60L, recSec % 60L)
+                  val recDot = if (richTheme) tokens.liveDotColor else BroadcastLiveDot
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier =
                       Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(BroadcastLiveDot.copy(alpha = 0.22f))
-                        .border(1.dp, BroadcastLiveDot, RoundedCornerShape(50))
+                        .clip(statusPillShape)
+                        .background(recDot.copy(alpha = 0.22f))
+                        .border(1.dp, recDot, statusPillShape)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                   ) {
                     Box(
@@ -382,7 +451,7 @@ fun BottomInfoBar(
                         Modifier
                           .size(6.dp)
                           .clip(CircleShape)
-                          .background(BroadcastLiveDot)
+                          .background(recDot)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
@@ -403,13 +472,16 @@ fun BottomInfoBar(
                 Text(
                   text = "${strings.nowLabel}:",
                   style = MaterialTheme.typography.labelSmall,
-                  color = Color.White,
+                  color = if (richTheme) tokens.accentPrimary else Color.White,
                   fontWeight = FontWeight.Bold,
                 )
+                val bodyStyle = MaterialTheme.typography.bodyMedium
                 Text(
                   text = currentTitle,
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = BroadcastTextPrimary,
+                  style =
+                    if (richTheme) bodyStyle.copy(fontSize = bodyStyle.fontSize * tokens.fontScaleMultiplier)
+                    else bodyStyle,
+                  color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
                   fontWeight = FontWeight.Medium,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
@@ -425,13 +497,16 @@ fun BottomInfoBar(
                 Text(
                   text = "${strings.nextLabel}:",
                   style = MaterialTheme.typography.labelSmall,
-                  color = BroadcastTextSecondary,
+                  color = if (richTheme) tokens.textSecondary else BroadcastTextSecondary,
                   fontWeight = FontWeight.Bold,
                 )
+                val nextStyle = MaterialTheme.typography.labelMedium
                 Text(
                   text = if (nextStartLabel.isNotEmpty()) "$nextStartLabel  $nextTitle" else nextTitle,
-                  style = MaterialTheme.typography.labelMedium,
-                  color = BroadcastTextSecondary,
+                  style =
+                    if (richTheme) nextStyle.copy(fontSize = nextStyle.fontSize * tokens.fontScaleMultiplier)
+                    else nextStyle,
+                  color = if (richTheme) tokens.textSecondary else BroadcastTextSecondary,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   modifier = Modifier.weight(1f),
@@ -446,15 +521,19 @@ fun BottomInfoBar(
               Text(
                 text = currentClock,
                 style = MaterialTheme.typography.titleMedium,
-                color = BroadcastTextPrimary,
+                color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
                 fontWeight = FontWeight.Bold,
               )
               Box(
                 modifier =
                   Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(BroadcastSurfaceElevated)
-                    .border(1.dp, BroadcastBorder, RoundedCornerShape(6.dp))
+                    .clip(if (richTheme) tokens.pillShape else RoundedCornerShape(6.dp))
+                    .background(if (richTheme) tokens.cardElevated else BroadcastSurfaceElevated)
+                    .border(
+                      1.dp,
+                      if (richTheme) tokens.borderDefault else BroadcastBorder,
+                      if (richTheme) tokens.pillShape else RoundedCornerShape(6.dp),
+                    )
                     .padding(horizontal = 6.dp, vertical = 2.dp),
               ) {
                 Text(
@@ -465,7 +544,8 @@ fun BottomInfoBar(
                       telemetry.resolutionLabel
                     },
                   style = MaterialTheme.typography.labelSmall,
-                  color = Color.White,
+                  color = if (richTheme) tokens.accentSecondary else Color.White,
+                  fontWeight = if (richTheme) FontWeight.Bold else FontWeight.Normal,
                 )
               }
             }
@@ -479,16 +559,25 @@ fun BottomInfoBar(
                 .fillMaxWidth()
                 .then(
                   if (hasDvrTimeshift) {
+                    val seekFocusShape = if (richTheme) tokens.pillShape else RoundedCornerShape(10.dp)
                     Modifier
-                      .clip(RoundedCornerShape(10.dp))
+                      .clip(seekFocusShape)
                       .background(
-                        if (isSeekBarFocused) Color.White.copy(alpha = 0.14f)
-                        else Color.Transparent
+                        when {
+                          isSeekBarFocused && richTheme -> tokens.cardSelected
+                          isSeekBarFocused -> Color.White.copy(alpha = 0.14f)
+                          else -> Color.Transparent
+                        }
                       )
                       .border(
                         width = if (isSeekBarFocused) 1.5.dp else 0.dp,
-                        color = if (isSeekBarFocused) BroadcastAmber else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp),
+                        color =
+                          when {
+                            isSeekBarFocused && richTheme -> tokens.accentPrimary
+                            isSeekBarFocused -> BroadcastAmber
+                            else -> Color.Transparent
+                          },
+                        shape = seekFocusShape,
                       )
                       .padding(horizontal = 8.dp, vertical = 6.dp)
                       .focusRequester(seekBarFocusRequester)
@@ -541,7 +630,13 @@ fun BottomInfoBar(
             Text(
               text = startLabel,
               style = MaterialTheme.typography.labelSmall,
-              color = if (isSeekBarFocused) BroadcastAmber else BroadcastTextSecondary,
+              color =
+                when {
+                  isSeekBarFocused && richTheme -> tokens.accentPrimary
+                  isSeekBarFocused -> BroadcastAmber
+                  richTheme -> tokens.textSecondary
+                  else -> BroadcastTextSecondary
+                },
               fontWeight = if (isSeekBarFocused) FontWeight.Bold else FontWeight.Normal,
             )
 
@@ -549,14 +644,14 @@ fun BottomInfoBar(
               modifier = Modifier.weight(1f).height(if (hasDvrTimeshift) 14.dp else 4.dp),
               contentAlignment = Alignment.CenterStart,
             ) {
-              val trackHeight = if (isSeekBarFocused) 6.dp else 4.dp
+              val trackHeight = if (isSeekBarFocused) 6.dp else if (richTheme) 5.dp else 4.dp
               Box(
                 modifier =
                   Modifier
                     .fillMaxWidth()
                     .height(trackHeight)
                     .clip(RoundedCornerShape(50))
-                    .background(BroadcastBorder),
+                    .background(if (richTheme) tokens.progressTrackColor else BroadcastBorder),
               ) {
                 Box(
                   modifier =
@@ -564,7 +659,14 @@ fun BottomInfoBar(
                       .fillMaxWidth(progress)
                       .height(trackHeight)
                       .clip(RoundedCornerShape(50))
-                      .background(if (isSeekBarFocused || playbackProgress.isTimeshifted) BroadcastAmber else Color.White),
+                      .background(
+                        when {
+                          richTheme -> tokens.progressFillBrush
+                          isSeekBarFocused || playbackProgress.isTimeshifted ->
+                            Brush.horizontalGradient(listOf(BroadcastAmber, BroadcastAmber))
+                          else -> Brush.horizontalGradient(listOf(Color.White, Color.White))
+                        }
+                      ),
                 )
               }
               if (hasDvrTimeshift) {
@@ -576,7 +678,13 @@ fun BottomInfoBar(
                       .padding(start = offsetDp)
                       .size(thumbSize)
                       .clip(CircleShape)
-                      .background(if (isSeekBarFocused) BroadcastAmber else Color.White)
+                      .background(
+                        when {
+                          richTheme -> tokens.progressThumbColor
+                          isSeekBarFocused -> BroadcastAmber
+                          else -> Color.White
+                        }
+                      )
                       .border(1.5.dp, Color(0xFF090A0D), CircleShape),
                 )
               }
@@ -585,7 +693,12 @@ fun BottomInfoBar(
             Text(
               text = endLabel,
               style = MaterialTheme.typography.labelSmall,
-              color = if (isSeekBarFocused) Color.White else BroadcastTextSecondary,
+              color =
+                when {
+                  isSeekBarFocused -> Color.White
+                  richTheme -> tokens.textSecondary
+                  else -> BroadcastTextSecondary
+                },
               fontWeight = if (isSeekBarFocused) FontWeight.Bold else FontWeight.Normal,
             )
           }
@@ -810,21 +923,31 @@ private fun BottomRecordActionPill(
   onFocused: () -> Unit,
 ) {
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val tokens = LocalAppThemeTokens.current
+  val richTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
   val scale by animateFloatAsState(
-    targetValue = if (isReceiverTheme && isFocused) 1.045f else 1f,
+    targetValue =
+      when {
+        richTheme && isFocused -> tokens.focusScale
+        isReceiverTheme && isFocused -> 1.045f
+        else -> 1f
+      },
     animationSpec = tween(durationMillis = 120),
     label = "bottom_record_scale",
   )
 
+  val recDotColor = if (richTheme) tokens.liveDotColor else BroadcastLiveDot
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(10.dp),
+    shape = if (richTheme) tokens.pillShape else RoundedCornerShape(10.dp),
     color =
       when {
+        richTheme && isFocused -> tokens.cardFocused
         isReceiverTheme && isFocused -> ReceiverRowFocusStart
         isFocused -> Color.White
-        isRecording -> BroadcastLiveDot.copy(alpha = 0.24f)
+        isRecording -> recDotColor.copy(alpha = 0.24f)
+        richTheme -> tokens.cardElevated
         isReceiverTheme -> ReceiverBadgeBg
         else -> BroadcastSurfaceElevated
       },
@@ -833,9 +956,11 @@ private fun BottomRecordActionPill(
         width = if (isFocused) 2.dp else 1.dp,
         color =
           when {
+            richTheme && isFocused -> Color.White
             isReceiverTheme && isFocused -> ReceiverRowFocusBorder
             isFocused -> Color.White
-            isRecording -> BroadcastLiveDot
+            isRecording -> recDotColor
+            richTheme -> tokens.borderDefault
             isReceiverTheme -> ReceiverBorderBlue
             else -> BroadcastBorder
           },
@@ -869,10 +994,13 @@ private fun BottomRecordActionPill(
             .size(10.dp)
             .clip(if (isRecording) RoundedCornerShape(2.dp) else CircleShape)
             .background(
-              if (isFocused && isReceiverTheme) ReceiverHighlightInk
-              else if (isFocused && !isRecording) BroadcastLiveDot
-              else if (isFocused) Color(0xFF090A0D)
-              else BroadcastLiveDot
+              when {
+                isFocused && richTheme -> if (isRecording) tokens.cardFocusedInk else recDotColor
+                isFocused && isReceiverTheme -> ReceiverHighlightInk
+                isFocused && !isRecording -> BroadcastLiveDot
+                isFocused -> Color(0xFF090A0D)
+                else -> recDotColor
+              }
             ),
       )
       Text(
@@ -880,6 +1008,7 @@ private fun BottomRecordActionPill(
         style = MaterialTheme.typography.labelSmall,
         color =
           when {
+            isFocused && richTheme -> tokens.cardFocusedInk
             isFocused && isReceiverTheme -> ReceiverHighlightInk
             isFocused && !isReceiverTheme -> Color(0xFF090A0D)
             else -> Color.White
@@ -904,22 +1033,35 @@ private fun BottomActionPill(
   onFocused: () -> Unit,
 ) {
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val tokens = LocalAppThemeTokens.current
+  val richTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
   val scale by animateFloatAsState(
-    targetValue = if (isReceiverTheme && isFocused) 1.045f else 1f,
+    targetValue =
+      when {
+        richTheme && isFocused -> tokens.focusScale
+        isReceiverTheme && isFocused -> 1.045f
+        else -> 1f
+      },
     animationSpec = tween(durationMillis = 120),
     label = "bottom_pill_scale",
   )
 
+  val resolvedHighlight =
+    if (richTheme && highlightTint == Color.White) tokens.accentPrimary else highlightTint
+
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(10.dp),
+    shape = if (richTheme) tokens.pillShape else RoundedCornerShape(10.dp),
     color =
       when {
+        richTheme && isFocused -> tokens.cardFocused
         isReceiverTheme && isFocused -> ReceiverRowFocusStart
         isFocused -> Color.White
+        richTheme && isHighlighted -> tokens.cardSelected
         isReceiverTheme && isHighlighted -> ReceiverHeaderStart
         isHighlighted -> BroadcastCardFocused
+        richTheme -> tokens.cardElevated
         isReceiverTheme -> ReceiverRowBg
         else -> BroadcastSurfaceElevated
       },
@@ -928,9 +1070,12 @@ private fun BottomActionPill(
         width = if (isFocused) 2.dp else 1.dp,
         color =
           when {
+            richTheme && isFocused -> Color.White
             isReceiverTheme && isFocused -> ReceiverRowFocusBorder
             isFocused -> Color.White
+            richTheme && isHighlighted -> resolvedHighlight.copy(alpha = 0.8f)
             isHighlighted -> highlightTint.copy(alpha = 0.6f)
+            richTheme -> tokens.borderDefault
             isReceiverTheme -> ReceiverBorderBlue
             else -> BroadcastBorder
           },
@@ -963,10 +1108,10 @@ private fun BottomActionPill(
         contentDescription = label,
         tint =
           when {
+            isFocused && richTheme -> tokens.cardFocusedInk
             isFocused && isReceiverTheme -> ReceiverHighlightInk
             isFocused && !isReceiverTheme -> Color(0xFF090A0D)
-            isFocused -> Color.White
-            isHighlighted -> highlightTint
+            isHighlighted -> resolvedHighlight
             else -> Color.White
           },
         modifier = Modifier.size(16.dp),
@@ -976,6 +1121,7 @@ private fun BottomActionPill(
         style = MaterialTheme.typography.labelSmall,
         color =
           when {
+            isFocused && richTheme -> tokens.cardFocusedInk
             isFocused && isReceiverTheme -> ReceiverHighlightInk
             isFocused && !isReceiverTheme -> Color(0xFF090A0D)
             else -> Color.White

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -62,6 +63,7 @@ import com.example.ui.theme.BroadcastEmerald
 import com.example.ui.theme.BroadcastOrange
 import com.example.ui.theme.BroadcastSurfaceElevated
 import com.example.ui.theme.BroadcastTextPrimary
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.util.AppLogger
 
 @Composable
@@ -75,6 +77,8 @@ fun DebugLogOverlay(
   val logLines by AppLogger.logs.collectAsStateWithLifecycle()
   val scrollState = rememberScrollState()
   val closeFocusRequester = remember { FocusRequester() }
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
 
   LaunchedEffect(visible, logLines.size) {
     if (visible) {
@@ -95,6 +99,7 @@ fun DebugLogOverlay(
     modifier = modifier.fillMaxSize(),
   ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+      val containerShape = if (isRichTheme) tokens.dialogShape else RoundedCornerShape(16.dp)
       Box(
         modifier =
           Modifier
@@ -109,13 +114,30 @@ fun DebugLogOverlay(
             Modifier
               .fillMaxSize()
               .widthIn(max = 920.dp)
-              .clip(RoundedCornerShape(16.dp))
-              .background(Color(0xE605080F))
-              .border(1.5.dp, BroadcastOrange.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+              .clip(containerShape)
+              .then(
+                if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+                else Modifier.background(Color(0xE605080F))
+              )
+              .border(
+                1.5.dp,
+                if (isRichTheme) tokens.borderSelected else BroadcastOrange.copy(alpha = 0.7f),
+                containerShape,
+              )
               .padding(14.dp)
               .testTag("debug_log_overlay"),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          if (isRichTheme && tokens.showAccentHairline) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(2.dp)
+                  .clip(RoundedCornerShape(50))
+                  .background(tokens.accentHairlineBrush),
+            )
+          }
           // Console Header
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -129,13 +151,13 @@ fun DebugLogOverlay(
               Icon(
                 painter = painterResource(R.drawable.ic_bug_report),
                 contentDescription = "Debug Log Console",
-                tint = BroadcastOrange,
+                tint = if (isRichTheme) tokens.accentPrimary else BroadcastOrange,
                 modifier = Modifier.size(20.dp),
               )
               Text(
                 text = "LiveTV • Live Debug Console (${logLines.size})",
                 style = MaterialTheme.typography.titleMedium,
-                color = BroadcastTextPrimary,
+                color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
                 fontWeight = FontWeight.Bold,
               )
             }
@@ -158,14 +180,15 @@ fun DebugLogOverlay(
           }
 
           // Scrollable Monospace Log Console
+          val logBoxShape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(10.dp)
           Box(
             modifier =
               Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF030509))
-                .border(1.dp, BroadcastBorder, RoundedCornerShape(10.dp))
+                .clip(logBoxShape)
+                .background(if (isRichTheme) tokens.cardSurface else Color(0xFF030509))
+                .border(1.dp, if (isRichTheme) tokens.borderDefault else BroadcastBorder, logBoxShape)
                 .padding(12.dp)
                 .verticalScroll(scrollState)
                 .testTag("debug_log_scroll_area"),
@@ -176,7 +199,7 @@ fun DebugLogOverlay(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
-                color = BroadcastEmerald,
+                color = if (isRichTheme) tokens.accentPrimary else BroadcastEmerald,
               )
             }
           }
@@ -184,7 +207,7 @@ fun DebugLogOverlay(
           Text(
             text = "Tip: Press INFO / MENU / Long-press OK on TV remote, or tap top-left corner on mobile to toggle.",
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF94A3B8),
+            color = if (isRichTheme) tokens.textSecondary else Color(0xFF94A3B8),
           )
         }
       }
@@ -200,16 +223,30 @@ private fun ConsoleButton(
   modifier: Modifier = Modifier,
   onClick: () -> Unit,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(10.dp),
-    color = if (isFocused) BroadcastCardFocused else BroadcastSurfaceElevated,
+    shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+    color =
+      when {
+        isRichTheme && isFocused -> tokens.cardFocused
+        isRichTheme -> tokens.cardElevated
+        isFocused -> BroadcastCardFocused
+        else -> BroadcastSurfaceElevated
+      },
     border =
       BorderStroke(
         width = if (isFocused) 2.dp else 1.dp,
-        color = if (isFocused) BroadcastCrimson else BroadcastBorder,
+        color =
+          when {
+            isFocused && isRichTheme -> Color.White
+            isFocused -> BroadcastCrimson
+            isRichTheme -> tokens.borderDefault
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       modifier
@@ -217,6 +254,12 @@ private fun ConsoleButton(
         .onFocusChanged { isFocused = it.isFocused }
         .testTag(testTag),
   ) {
+    val ink =
+      when {
+        isRichTheme && isFocused -> tokens.cardFocusedInk
+        isRichTheme -> tokens.textPrimary
+        else -> BroadcastTextPrimary
+      }
     Row(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -225,13 +268,13 @@ private fun ConsoleButton(
       Icon(
         painter = iconPainter,
         contentDescription = label,
-        tint = BroadcastTextPrimary,
+        tint = ink,
         modifier = Modifier.size(16.dp),
       )
       Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = BroadcastTextPrimary,
+        color = ink,
       )
     }
   }

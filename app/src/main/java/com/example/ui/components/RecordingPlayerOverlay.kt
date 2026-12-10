@@ -94,6 +94,7 @@ import com.example.ui.theme.BroadcastSurfaceElevated
 import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.util.RecordingThumbnailExtractor
 import com.example.util.UiSoundEffects
 import java.io.File
@@ -125,6 +126,8 @@ fun RecordingPlayerOverlay(
   val context = LocalContext.current
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var thumbnailPath by remember(recording.id) { mutableStateOf<String?>(null) }
   var showDeleteConfirm by remember(recording.id) { mutableStateOf(false) }
   val seekBarFocusRequester = remember { FocusRequester() }
@@ -221,34 +224,38 @@ fun RecordingPlayerOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
+            val headerShape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(14.dp)
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
               modifier =
                 Modifier
-                  .clip(RoundedCornerShape(14.dp))
-                  .background(BroadcastSurfaceGlass)
-                  .border(1.dp, BroadcastBorder, RoundedCornerShape(14.dp))
+                  .clip(headerShape)
+                  .then(
+                    if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+                    else Modifier.background(BroadcastSurfaceGlass)
+                  )
+                  .border(1.dp, if (isRichTheme) tokens.borderSelected else BroadcastBorder, headerShape)
                   .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
               Box(
                 modifier =
                   Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(BroadcastAmber)
+                    .clip(if (isRichTheme) tokens.pillShape else RoundedCornerShape(6.dp))
+                    .background(if (isRichTheme) tokens.accentPrimary else BroadcastAmber)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
               ) {
                 Text(
                   text = strings.playingRecordingBadge,
                   style = MaterialTheme.typography.labelSmall,
-                  color = Color(0xFF090A0D),
+                  color = if (isRichTheme) tokens.cardFocusedInk else Color(0xFF090A0D),
                   fontWeight = FontWeight.ExtraBold,
                 )
               }
               Text(
                 text = channelName,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
+                color = if (isRichTheme) tokens.textPrimary else Color.White,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -256,7 +263,7 @@ fun RecordingPlayerOverlay(
               Text(
                 text = EpgTimeFormatter.formatDateTime(recording.startMillis, epgTimeZoneMode),
                 style = MaterialTheme.typography.labelMedium,
-                color = BroadcastTextSecondary,
+                color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
               )
             }
 
@@ -285,17 +292,31 @@ fun RecordingPlayerOverlay(
           contentAlignment = Alignment.BottomCenter,
         ) {
           val isCompact = maxWidth < 600.dp
+          val cardShape = if (isRichTheme) tokens.infoBarShape else RoundedCornerShape(20.dp)
           Column(
             modifier =
               Modifier
                 .fillMaxWidth(if (isCompact) 0.98f else 0.78f)
                 .widthIn(min = 300.dp, max = 720.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(BroadcastSurfaceGlass)
-                .border(1.dp, BroadcastBorder, RoundedCornerShape(20.dp))
+                .clip(cardShape)
+                .then(
+                  if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+                  else Modifier.background(BroadcastSurfaceGlass)
+                )
+                .border(1.dp, if (isRichTheme) tokens.borderSelected else BroadcastBorder, cardShape)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
+            if (isRichTheme && tokens.showAccentHairline) {
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(tokens.accentHairlineBrush),
+              )
+            }
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
@@ -303,13 +324,14 @@ fun RecordingPlayerOverlay(
             ) {
               // Thumbnail preview + Channel logo badge overlay
               Box(modifier = Modifier.size(width = if (isCompact) 76.dp else 96.dp, height = if (isCompact) 52.dp else 64.dp)) {
+                val thumbShape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(10.dp)
                 Box(
                   modifier =
                     Modifier
                       .fillMaxSize()
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(BroadcastSurfaceElevated)
-                      .border(1.dp, BroadcastBorder, RoundedCornerShape(10.dp)),
+                      .clip(thumbShape)
+                      .background(if (isRichTheme) tokens.cardElevated else BroadcastSurfaceElevated)
+                      .border(1.dp, if (isRichTheme) tokens.borderDefault else BroadcastBorder, thumbShape),
                   contentAlignment = Alignment.Center,
                 ) {
                   if (!thumbnailPath.isNullOrBlank()) {
@@ -324,8 +346,12 @@ fun RecordingPlayerOverlay(
                       logoUrl = matchedChannel?.logoUrl.orEmpty(),
                       channelName = channelName,
                       size = if (isCompact) 44.dp else 52.dp,
+                      cornerRadius = if (isRichTheme) tokens.logoCornerRadius else 14.dp,
+                      shapeOverride = if (isRichTheme) tokens.logoShape else null,
                       isCircular = false,
                       isHighlighted = true,
+                      borderColorOverride = if (isRichTheme) tokens.accentPrimary else null,
+                      transparentBackground = if (isRichTheme) tokens.logoTransparentBg else false,
                     )
                   }
                 }
@@ -348,7 +374,7 @@ fun RecordingPlayerOverlay(
                 Text(
                   text = programTitle,
                   style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                  color = BroadcastTextPrimary,
+                  color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
                   fontWeight = FontWeight.Bold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
@@ -360,27 +386,28 @@ fun RecordingPlayerOverlay(
                   Text(
                     text = channelName,
                     style = MaterialTheme.typography.labelMedium,
-                    color = BroadcastAmber,
+                    color = if (isRichTheme) tokens.accentPrimary else BroadcastAmber,
                     fontWeight = FontWeight.SemiBold,
                   )
                   Text(
                     text = "• ${formatRecordingDuration(totalMs)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = BroadcastTextSecondary,
+                    color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
                   )
                   if (recording.qualityLabel.isNotBlank()) {
+                    val qShape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(6.dp)
                     Box(
                       modifier =
                         Modifier
-                          .clip(RoundedCornerShape(6.dp))
-                          .background(BroadcastSurfaceElevated)
-                          .border(1.dp, BroadcastBorder, RoundedCornerShape(6.dp))
+                          .clip(qShape)
+                          .background(if (isRichTheme) tokens.cardElevated else BroadcastSurfaceElevated)
+                          .border(1.dp, if (isRichTheme) tokens.borderDefault else BroadcastBorder, qShape)
                           .padding(horizontal = 6.dp, vertical = 1.dp),
                     ) {
                       Text(
                         text = recording.qualityLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = if (isRichTheme) tokens.textPrimary else Color.White,
                       )
                     }
                   }
@@ -390,19 +417,25 @@ fun RecordingPlayerOverlay(
 
             // Remote-Focusable Seekbar + Elapsed / Total Time
             var isSeekFocused by remember { mutableStateOf(false) }
+            val seekShape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(12.dp)
+            val seekAccent = if (isRichTheme) tokens.accentPrimary else BroadcastAmber
             Column(
               verticalArrangement = Arrangement.spacedBy(4.dp),
               modifier =
                 Modifier
                   .fillMaxWidth()
-                  .clip(RoundedCornerShape(12.dp))
+                  .clip(seekShape)
                   .background(
-                    if (isSeekFocused) Color.White.copy(alpha = 0.14f) else Color.Transparent
+                    when {
+                      isRichTheme && isSeekFocused -> tokens.cardSelected
+                      isSeekFocused -> Color.White.copy(alpha = 0.14f)
+                      else -> Color.Transparent
+                    }
                   )
                   .border(
                     width = if (isSeekFocused) 1.5.dp else 0.dp,
-                    color = if (isSeekFocused) BroadcastAmber else Color.Transparent,
-                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSeekFocused) seekAccent else Color.Transparent,
+                    shape = seekShape,
                   )
                   .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
@@ -414,9 +447,14 @@ fun RecordingPlayerOverlay(
                 },
                 colors =
                   SliderDefaults.colors(
-                    thumbColor = if (isSeekFocused) BroadcastAmber else Color.White,
-                    activeTrackColor = BroadcastAmber,
-                    inactiveTrackColor = BroadcastBorder,
+                    thumbColor =
+                      when {
+                        isSeekFocused -> seekAccent
+                        isRichTheme -> tokens.progressThumbColor
+                        else -> Color.White
+                      },
+                    activeTrackColor = seekAccent,
+                    inactiveTrackColor = if (isRichTheme) tokens.progressTrackColor else BroadcastBorder,
                   ),
                 modifier =
                   Modifier
@@ -464,13 +502,18 @@ fun RecordingPlayerOverlay(
                 Text(
                   text = formatRecordingDuration(positionMs),
                   style = MaterialTheme.typography.labelSmall,
-                  color = if (isSeekFocused) BroadcastAmber else BroadcastTextPrimary,
+                  color =
+                    when {
+                      isSeekFocused -> seekAccent
+                      isRichTheme -> tokens.textPrimary
+                      else -> BroadcastTextPrimary
+                    },
                   fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                   text = formatRecordingDuration(totalMs),
                   style = MaterialTheme.typography.labelSmall,
-                  color = BroadcastTextSecondary,
+                  color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
                 )
               }
             }
@@ -553,21 +596,25 @@ fun RecordingPlayerOverlay(
     }
 
     if (showTopIcons && !controlsVisible && !showDeleteConfirm) {
+      val hintShape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(50)
       Box(
         modifier =
           Modifier
             .align(Alignment.TopEnd)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp)
-            .clip(RoundedCornerShape(50))
-            .background(BroadcastSurfaceGlass)
-            .border(1.dp, BroadcastBorder, RoundedCornerShape(50))
+            .clip(hintShape)
+            .then(
+              if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+              else Modifier.background(BroadcastSurfaceGlass)
+            )
+            .border(1.dp, if (isRichTheme) tokens.borderSelected else BroadcastBorder, hintShape)
             .padding(horizontal = 12.dp, vertical = 6.dp),
       ) {
         Text(
           text = "${strings.playingRecordingBadge} • ${strings.recPlayerShowControls}",
           style = MaterialTheme.typography.labelSmall,
-          color = Color.White,
+          color = if (isRichTheme) tokens.textPrimary else Color.White,
         )
       }
     }
@@ -578,6 +625,7 @@ fun RecordingPlayerOverlay(
         delay(20L)
         runCatching { confirmFocus.requestFocus() }
       }
+      val dialogShape = if (isRichTheme) tokens.dialogShape else RoundedCornerShape(18.dp)
       Box(
         modifier =
           Modifier
@@ -596,9 +644,16 @@ fun RecordingPlayerOverlay(
             Modifier
               .fillMaxWidth()
               .widthIn(max = 420.dp)
-              .clip(RoundedCornerShape(18.dp))
-              .background(BroadcastSurface)
-              .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+              .clip(dialogShape)
+              .then(
+                if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+                else Modifier.background(BroadcastSurface)
+              )
+              .border(
+                1.5.dp,
+                if (isRichTheme) tokens.borderSelected else Color.White.copy(alpha = 0.55f),
+                dialogShape,
+              )
               .padding(20.dp)
               .testTag("recording_delete_confirm_dialog"),
           verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -606,13 +661,13 @@ fun RecordingPlayerOverlay(
           Text(
             text = strings.recPlayerDeleteConfirm,
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
+            color = if (isRichTheme) tokens.textPrimary else Color.White,
             fontWeight = FontWeight.Bold,
           )
           Text(
             text = programTitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = BroadcastTextSecondary,
+            color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
           )
           Row(
             modifier = Modifier.fillMaxWidth().focusGroup(),
@@ -620,10 +675,10 @@ fun RecordingPlayerOverlay(
           ) {
             OutlinedButton(
               onClick = { showDeleteConfirm = false },
-              border = BorderStroke(1.5.dp, BroadcastBorder),
+              border = BorderStroke(1.5.dp, if (isRichTheme) tokens.borderDefault else BroadcastBorder),
               modifier = Modifier.weight(1f).minimumInteractiveComponentSize().focusRequester(confirmFocus),
             ) {
-              Text(strings.actionCancel, color = Color.White)
+              Text(strings.actionCancel, color = if (isRichTheme) tokens.textPrimary else Color.White)
             }
             Button(
               onClick = {
@@ -654,13 +709,27 @@ private fun RecordingControlPill(
   onFocused: () -> Unit = {},
   onClick: () -> Unit,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
+
+  val pillInk =
+    when {
+      isRichTheme && isFocused -> tokens.cardFocusedInk
+      isFocused -> Color(0xFF090A0D)
+      highlightTint != Color.White -> highlightTint
+      isRichTheme -> tokens.textPrimary
+      else -> Color.White
+    }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(10.dp),
+    shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
     color =
       when {
+        isRichTheme && isFocused -> tokens.cardFocused
+        isRichTheme && isHighlighted -> tokens.cardSelected
+        isRichTheme -> tokens.cardElevated
         isFocused -> Color.White
         isHighlighted -> BroadcastCardFocused
         else -> BroadcastSurfaceElevated
@@ -672,6 +741,8 @@ private fun RecordingControlPill(
           when {
             isFocused -> Color.White
             highlightTint != Color.White -> highlightTint.copy(alpha = 0.7f)
+            isRichTheme && isHighlighted -> tokens.accentPrimary
+            isRichTheme -> tokens.borderDefault
             else -> BroadcastBorder
           },
       ),
@@ -697,18 +768,19 @@ private fun RecordingControlPill(
       Icon(
         painter = iconPainter,
         contentDescription = label,
-        tint =
-          when {
-            isFocused -> Color(0xFF090A0D)
-            highlightTint != Color.White -> highlightTint
-            else -> Color.White
-          },
+        tint = pillInk,
         modifier = Modifier.size(17.dp),
       )
       Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = if (isFocused) Color(0xFF090A0D) else Color.White,
+        color =
+          when {
+            isRichTheme && isFocused -> tokens.cardFocusedInk
+            isFocused -> Color(0xFF090A0D)
+            isRichTheme -> tokens.textPrimary
+            else -> Color.White
+          },
         fontWeight = FontWeight.Bold,
         maxLines = 1,
       )

@@ -315,6 +315,51 @@ interface AppStrings {
   val themeFontColorLabel: String
   val themePreviewLabel: String
   val themeResetButton: String
+  val settingsTabThemes: String
+  val themesSectionTitle: String
+  val themesSectionDesc: String
+  val themeDefaultDesc: String
+  val themeReceiverDesc: String
+  val themeCinemaOledLabel: String
+  val themeCinemaOledDesc: String
+  val themeNeonPulseLabel: String
+  val themeNeonPulseDesc: String
+  val themeAuroraGlassLabel: String
+  val themeAuroraGlassDesc: String
+  val themeActiveBadge: String
+  val themeOptionalSettingsTitle: String
+  val themeDefaultNoExtraSettingsHint: String
+  val themeAccentColorLabel: String
+  val themeGlassOpacityLabel: String
+  val themeTextScaleLabel: String
+  val themeOpacityAiry: String
+  val themeOpacityBalanced: String
+  val themeOpacityDeep: String
+  val themeScaleCompact: String
+  val themeScaleStandard: String
+  val themeScaleLarge: String
+  val themeCinemaShimmerLabel: String
+  val themeCinemaShimmerDesc: String
+  val themeCinemaGoldLabel: String
+  val themeCinemaCopperLabel: String
+  val themeCinemaSilverLabel: String
+  val themeCinemaRubyLabel: String
+  val themeNeonPaletteLabel: String
+  val themeNeonAngularLabel: String
+  val themeNeonAngularDesc: String
+  val themeNeonGlowLabel: String
+  val themeNeonGlowDesc: String
+  val themeNeonCyberLabel: String
+  val themeNeonVioletLabel: String
+  val themeNeonEmeraldLabel: String
+  val themeNeonCrimsonLabel: String
+  val themeAuroraTintLabel: String
+  val themeAuroraPillLabel: String
+  val themeAuroraPillDesc: String
+  val themeAuroraTealLabel: String
+  val themeAuroraEmeraldLabel: String
+  val themeAuroraSkyLabel: String
+  val themeAuroraLavenderLabel: String
 }
 
 object AppStringsProvider {
@@ -659,6 +704,51 @@ private object EnglishStrings : AppStrings {
   override val themeFontColorLabel = "Color"
   override val themePreviewLabel = "Live Preview"
   override val themeResetButton = "Reset Defaults"
+  override val settingsTabThemes = "Themes"
+  override val themesSectionTitle = "Interface Themes & Personalization"
+  override val themesSectionDesc = "Transform the entire app look — InfoBar, channel list, EPG guide, dialogs, and player HUD — with optional style controls for each theme."
+  override val themeDefaultDesc = "Classic broadcast dark slate with balanced typography and clean high-contrast cards."
+  override val themeReceiverDesc = "Satellite receiver aesthetic with deep navy gradient, luminous cyan focus bar, and playing arrow indicator."
+  override val themeCinemaOledLabel = "Cinema Obsidian"
+  override val themeCinemaOledDesc = "Deep OLED charcoal theater chrome with metallic gold accents, luminous hairlines, and framed badges."
+  override val themeNeonPulseLabel = "Cyber Neon"
+  override val themeNeonPulseDesc = "Synth-midnight HUD with dual-tone neon gradients, glowing active indicators, and optional angled corners."
+  override val themeAuroraGlassLabel = "Nordic Aurora"
+  override val themeAuroraGlassDesc = "Frosted glacier glass panels, northern light gradients, and airy pill-shaped controls."
+  override val themeActiveBadge = "ACTIVE"
+  override val themeOptionalSettingsTitle = "Optional Theme Settings"
+  override val themeDefaultNoExtraSettingsHint = "The classic Default theme preserves the original broadcast appearance with zero extra tweaks needed."
+  override val themeAccentColorLabel = "Metallic Accent"
+  override val themeGlassOpacityLabel = "Panel Opacity"
+  override val themeTextScaleLabel = "Text Size Scale"
+  override val themeOpacityAiry = "Airy"
+  override val themeOpacityBalanced = "Balanced"
+  override val themeOpacityDeep = "Deep"
+  override val themeScaleCompact = "Compact"
+  override val themeScaleStandard = "Standard"
+  override val themeScaleLarge = "Large"
+  override val themeCinemaShimmerLabel = "Gold Shimmer Hairlines & Glow"
+  override val themeCinemaShimmerDesc = "Adds fine metallic shimmer lines and warm border highlights across panels and InfoBar."
+  override val themeCinemaGoldLabel = "Champagne Gold"
+  override val themeCinemaCopperLabel = "Copper Ember"
+  override val themeCinemaSilverLabel = "Platinum Silver"
+  override val themeCinemaRubyLabel = "Royal Ruby"
+  override val themeNeonPaletteLabel = "Dual-Tone Neon Palette"
+  override val themeNeonAngularLabel = "Cut-Corner HUD Geometry"
+  override val themeNeonAngularDesc = "Uses futuristic chamfered corner cuts instead of standard rounded cards and InfoBar."
+  override val themeNeonGlowLabel = "Neon Edge Glow & Strip"
+  override val themeNeonGlowDesc = "Enables glowing dual-color top strips and bright perimeter borders on active overlays."
+  override val themeNeonCyberLabel = "Cyan / Magenta"
+  override val themeNeonVioletLabel = "Electric Violet"
+  override val themeNeonEmeraldLabel = "Acid Emerald"
+  override val themeNeonCrimsonLabel = "Solar Crimson"
+  override val themeAuroraTintLabel = "Aurora Light Tint"
+  override val themeAuroraPillLabel = "Pillowy Capsule Shapes"
+  override val themeAuroraPillDesc = "Softens buttons, chips, InfoBar, and channel rows into smooth glacier capsules."
+  override val themeAuroraTealLabel = "Glacier Teal"
+  override val themeAuroraEmeraldLabel = "Northern Emerald"
+  override val themeAuroraSkyLabel = "Arctic Sky"
+  override val themeAuroraLavenderLabel = "Lavender Mist"
 }
 
 private object ArabicStrings : AppStrings {
@@ -991,6 +1081,51 @@ private object ArabicStrings : AppStrings {
   override val themeFontColorLabel = "لون الخط"
   override val themePreviewLabel = "معاينة مباشرة"
   override val themeResetButton = "إعادة الافتراضي"
+  override val settingsTabThemes = "الثيمات"
+  override val themesSectionTitle = "ثيمات التطبيق والتخصيص الشامل"
+  override val themesSectionDesc = "غيّر المظهر الكامل للتطبيق — شريط المعلومات، لائحة القنوات، دليل البرامج، النوافذ وواجهات المشغل — مع إعدادات اختيارية لكل ثيم."
+  override val themeDefaultDesc = "المظهر الكلاسيكي الداكن بألوان متوازنة وبطاقات واضحة عالية التباين."
+  override val themeReceiverDesc = "مظهر ريسيبتور البرابول بالتدرج الأزرق الداكن، وشريط التحديد السماوي المرتفع مع سهم القناة المشغلة."
+  override val themeCinemaOledLabel = "سينما أوبسيديان (OLED)"
+  override val themeCinemaOledDesc = "واجهة سينمائية بسواد OLED عميق، ولمسات ذهبية فاخرة، وخطوط إضاءة أنيقة في كل القوائم وشريط المعلومات."
+  override val themeNeonPulseLabel = "سايبر نيون (Cyber Neon)"
+  override val themeNeonPulseDesc = "تصميم مستقبلي داكن بتدرجات نيون مزدوجة، ومؤشرات مضيئة، وحواف هندسية حديثة تغطي جميع النوافذ."
+  override val themeAuroraGlassLabel = "الشفق القطبي (Aurora Glass)"
+  override val themeAuroraGlassDesc = "ألواح زجاجية بلورية مستوحاة من الشفق الشمالي مع شفافية مريحة وأزرار دائرية ناعمة."
+  override val themeActiveBadge = "مُفعّل"
+  override val themeOptionalSettingsTitle = "إعدادات اختيارية للثيم"
+  override val themeDefaultNoExtraSettingsHint = "يحافظ الثيم الافتراضي على المظهر الكلاسيكي الأصلي دون الحاجة لإعدادات إضافية."
+  override val themeAccentColorLabel = "اللون المعدني المميز"
+  override val themeGlassOpacityLabel = "كثافة الخلفية والشفافية"
+  override val themeTextScaleLabel = "حجم النصوص"
+  override val themeOpacityAiry = "شفاف خفيف"
+  override val themeOpacityBalanced = "متوازن"
+  override val themeOpacityDeep = "عميق"
+  override val themeScaleCompact = "مضغوط"
+  override val themeScaleStandard = "قياسي"
+  override val themeScaleLarge = "كبير"
+  override val themeCinemaShimmerLabel = "خطوط اللمعان الذهبية والإطار المضيء"
+  override val themeCinemaShimmerDesc = "إضافة شريط لمعان دقيق وإطارات مضيئة أعلى شريط المعلومات واللائحة."
+  override val themeCinemaGoldLabel = "ذهبي شامبان"
+  override val themeCinemaCopperLabel = "نحاسي دافئ"
+  override val themeCinemaSilverLabel = "فضي بلاتيني"
+  override val themeCinemaRubyLabel = "ياقوتي فاخر"
+  override val themeNeonPaletteLabel = "ثنائي ألوان النيون"
+  override val themeNeonAngularLabel = "حواف هندسية مقصوصة (HUD)"
+  override val themeNeonAngularDesc = "استعمال زوايا مائلة مستقبلية لشريط المعلومات والصفوف بدلاً من الزوايا الدائرية المعتادة."
+  override val themeNeonGlowLabel = "توهج الحواف وأشرطة النيون"
+  override val themeNeonGlowDesc = "إظهار شريط النيون المتدرج أعلى اللوحات وتوهج الحدود عند التنقل."
+  override val themeNeonCyberLabel = "سماوي / فوشيا"
+  override val themeNeonVioletLabel = "بنفسجي كهربائي"
+  override val themeNeonEmeraldLabel = "زمردي نيون"
+  override val themeNeonCrimsonLabel = "قرمزي شمسي"
+  override val themeAuroraTintLabel = "طيف الشفق القطبي"
+  override val themeAuroraPillLabel = "أشكال كبسولية ناعمة"
+  override val themeAuroraPillDesc = "تحويل الأزرار وشريط المعلومات وصفوف القنوات إلى كبسولات زجاجية انسيابية."
+  override val themeAuroraTealLabel = "فيروزي جليدي"
+  override val themeAuroraEmeraldLabel = "زمردي شمالي"
+  override val themeAuroraSkyLabel = "أزرق قطبي"
+  override val themeAuroraLavenderLabel = "لافندر ضبابي"
 }
 
 private object FrenchStrings : AppStrings {
@@ -1323,4 +1458,49 @@ private object FrenchStrings : AppStrings {
   override val themeFontColorLabel = "Couleur"
   override val themePreviewLabel = "Aperçu en direct"
   override val themeResetButton = "Réinitialiser"
+  override val settingsTabThemes = "Thèmes"
+  override val themesSectionTitle = "Thèmes & Personnalisation"
+  override val themesSectionDesc = "Transformez toute l'interface — barre d'infos, liste des chaînes, Guide TV et boîtes de dialogue — avec des options dédiées."
+  override val themeDefaultDesc = "Interface sombre classique avec typographie équilibrée et contraste net."
+  override val themeReceiverDesc = "Style décodeur satellite avec dégradé bleu nuit, surbrillance cyan et flèche de lecture."
+  override val themeCinemaOledLabel = "Cinéma Obsidienne"
+  override val themeCinemaOledDesc = "Noir OLED profond avec accents métalliques, reflets lumineux et badges encadrés."
+  override val themeNeonPulseLabel = "Cyber Néon"
+  override val themeNeonPulseDesc = "HUD nocturne avec dégradés néon bicolores, bordures lumineuses et angles biseautés."
+  override val themeAuroraGlassLabel = "Aurore Boréale"
+  override val themeAuroraGlassDesc = "Panneaux en verre givré, dégradés polaires et boutons capsules doux."
+  override val themeActiveBadge = "ACTIF"
+  override val themeOptionalSettingsTitle = "Options du thème"
+  override val themeDefaultNoExtraSettingsHint = "Le thème par défaut conserve l'aspect classique d'origine sans réglages supplémentaires."
+  override val themeAccentColorLabel = "Accent métallique"
+  override val themeGlassOpacityLabel = "Opacité du panneau"
+  override val themeTextScaleLabel = "Échelle du texte"
+  override val themeOpacityAiry = "Aéré"
+  override val themeOpacityBalanced = "Équilibré"
+  override val themeOpacityDeep = "Profond"
+  override val themeScaleCompact = "Compact"
+  override val themeScaleStandard = "Standard"
+  override val themeScaleLarge = "Grand"
+  override val themeCinemaShimmerLabel = "Liserés dorés & éclat"
+  override val themeCinemaShimmerDesc = "Ajoute de fins liserés brillants et des bordures lumineuses sur la barre d'infos."
+  override val themeCinemaGoldLabel = "Or Champagne"
+  override val themeCinemaCopperLabel = "Cuivre Ambré"
+  override val themeCinemaSilverLabel = "Argent Platine"
+  override val themeCinemaRubyLabel = "Rubis Royal"
+  override val themeNeonPaletteLabel = "Palette néon bicolore"
+  override val themeNeonAngularLabel = "Géométrie HUD biseautée"
+  override val themeNeonAngularDesc = "Applique des coupes d'angles futuristes à la barre d'infos et aux listes."
+  override val themeNeonGlowLabel = "Lueur néon des bordures"
+  override val themeNeonGlowDesc = "Active les bandes lumineuses bicolores et le halo autour des éléments actifs."
+  override val themeNeonCyberLabel = "Cyan / Magenta"
+  override val themeNeonVioletLabel = "Violet Électrique"
+  override val themeNeonEmeraldLabel = "Émeraude Acide"
+  override val themeNeonCrimsonLabel = "Pourpre Solaire"
+  override val themeAuroraTintLabel = "Teinte boréale"
+  override val themeAuroraPillLabel = "Formes capsules douces"
+  override val themeAuroraPillDesc = "Adoucit la barre d'infos, les boutons et les lignes en capsules givrées."
+  override val themeAuroraTealLabel = "Turquoise Glacier"
+  override val themeAuroraEmeraldLabel = "Émeraude Boréale"
+  override val themeAuroraSkyLabel = "Ciel Arctique"
+  override val themeAuroraLavenderLabel = "Brume Lavande"
 }

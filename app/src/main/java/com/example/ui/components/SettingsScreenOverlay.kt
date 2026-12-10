@@ -82,6 +82,7 @@ import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAppStrings
+import com.example.model.AllCustomThemeStyles
 import com.example.model.AppThemeMode
 import com.example.model.Channel
 import com.example.model.DpadUpDownAction
@@ -110,17 +111,10 @@ import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeMode
-import com.example.ui.theme.ReceiverBadgeBg
-import com.example.ui.theme.ReceiverBadgeBorder
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.ui.theme.ReceiverBorderBlue
-import com.example.ui.theme.ReceiverHeaderArrowBg
 import com.example.ui.theme.ReceiverPanelBottom
 import com.example.ui.theme.ReceiverPanelTop
-import com.example.ui.theme.ReceiverRowBg
-import com.example.ui.theme.ReceiverRowBgMid
-import com.example.ui.theme.ReceiverRowFocusCenter
-import com.example.ui.theme.ReceiverRowFocusEnd
-import com.example.ui.theme.ReceiverRowFocusStart
 import kotlinx.coroutines.delay
 
 enum class SettingsTab {
@@ -130,6 +124,7 @@ enum class SettingsTab {
   NETWORK,
   REMOTE,
   PLAYER,
+  THEMES,
   DIAGNOSTICS,
 }
 
@@ -165,6 +160,8 @@ fun SettingsScreenOverlay(
   onSelectThemeMode: (AppThemeMode) -> Unit = {},
   onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit = {},
   onResetReceiverThemeStyle: () -> Unit = {},
+  onUpdateCustomThemeStyles: (AllCustomThemeStyles) -> Unit = {},
+  onResetCustomThemeStyleFor: (AppThemeMode) -> Unit = {},
   onToggleSaveLogosLocally: (Boolean) -> Unit = {},
   onCacheLogosNow: () -> Unit = {},
   onClearCachedLogos: () -> Unit = {},
@@ -182,6 +179,7 @@ fun SettingsScreenOverlay(
 
   val strings = LocalAppStrings.current
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val tokens = LocalAppThemeTokens.current
   var activeTab by remember(visible, state.settingsInitialTab) {
     mutableStateOf(state.settingsInitialTab)
   }
@@ -200,20 +198,29 @@ fun SettingsScreenOverlay(
   }
 
   val panelGlassBrush =
-    if (isReceiverTheme) {
-      Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom))
-    } else {
-      Brush.verticalGradient(listOf(BroadcastSurfaceGlass, BroadcastSurfaceGlass))
+    when {
+      tokens.isRichCustomTheme -> tokens.sidebarBrush
+      isReceiverTheme -> Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom))
+      else -> Brush.verticalGradient(listOf(BroadcastSurfaceGlass, BroadcastSurfaceGlass))
     }
-  val panelBorderColor = if (isReceiverTheme) ReceiverBorderBlue else BroadcastBorder
+  val panelBorderColor =
+    when {
+      tokens.isRichCustomTheme -> tokens.borderSelected
+      isReceiverTheme -> ReceiverBorderBlue
+      else -> BroadcastBorder
+    }
+  val containerShape = if (tokens.isRichCustomTheme) tokens.cardShape else RoundedCornerShape(18.dp)
 
   BoxWithConstraints(
       modifier =
         Modifier
           .fillMaxSize()
           .background(
-            if (isReceiverTheme) Color(0xFF040B1F).copy(alpha = 0.96f)
-            else BroadcastBackground.copy(alpha = 0.95f)
+            when {
+              tokens.isRichCustomTheme -> tokens.backdropOverlayColor
+              isReceiverTheme -> Color(0xFF040B1F).copy(alpha = 0.96f)
+              else -> BroadcastBackground.copy(alpha = 0.95f)
+            }
           )
           .windowInsetsPadding(WindowInsets.safeDrawing)
           .imePadding()
@@ -230,9 +237,9 @@ fun SettingsScreenOverlay(
           modifier =
             Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(18.dp))
+              .clip(containerShape)
               .background(panelGlassBrush)
-              .border(1.dp, panelBorderColor, RoundedCornerShape(18.dp))
+              .border(1.dp, panelBorderColor, containerShape)
               .padding(horizontal = 18.dp, vertical = 12.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -246,12 +253,21 @@ fun SettingsScreenOverlay(
               modifier =
                 Modifier
                   .size(40.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .background(BroadcastSurfaceElevated)
-                  .border(1.dp, BroadcastBorder, RoundedCornerShape(12.dp)),
+                  .clip(if (tokens.isRichCustomTheme) tokens.pillShape else RoundedCornerShape(12.dp))
+                  .background(if (tokens.isRichCustomTheme) tokens.cardElevated else BroadcastSurfaceElevated)
+                  .border(
+                    1.dp,
+                    if (tokens.isRichCustomTheme) tokens.accentPrimary.copy(alpha = 0.6f) else BroadcastBorder,
+                    if (tokens.isRichCustomTheme) tokens.pillShape else RoundedCornerShape(12.dp),
+                  ),
               contentAlignment = Alignment.Center,
             ) {
-              Icon(Icons.Rounded.Settings, contentDescription = null, tint = BroadcastTextPrimary, modifier = Modifier.size(22.dp))
+              Icon(
+                Icons.Rounded.Settings,
+                contentDescription = null,
+                tint = if (tokens.isRichCustomTheme) tokens.accentPrimary else BroadcastTextPrimary,
+                modifier = Modifier.size(22.dp),
+              )
             }
             Column {
               Text(
@@ -275,15 +291,15 @@ fun SettingsScreenOverlay(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = BroadcastSurfaceElevated,
-              border = BorderStroke(1.dp, BroadcastBorder),
+              shape = if (tokens.isRichCustomTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+              color = if (tokens.isRichCustomTheme) tokens.cardElevated else BroadcastSurfaceElevated,
+              border = BorderStroke(1.dp, if (tokens.isRichCustomTheme) tokens.borderDefault else BroadcastBorder),
               modifier = Modifier.testTag("settings_version_badge"),
             ) {
               Text(
                 text = "v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.labelMedium,
-                color = BroadcastOrange,
+                color = if (tokens.isRichCustomTheme) tokens.accentPrimary else BroadcastOrange,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
               )
@@ -292,22 +308,40 @@ fun SettingsScreenOverlay(
             var closeFocused by remember { mutableStateOf(false) }
             Surface(
               onClick = onClose,
-              shape = RoundedCornerShape(12.dp),
-              color = if (closeFocused) BroadcastCardFocused else BroadcastSurfaceElevated,
-              border = BorderStroke(1.5.dp, if (closeFocused) BroadcastOrange else BroadcastBorder),
+              shape = if (tokens.isRichCustomTheme) tokens.pillShape else RoundedCornerShape(12.dp),
+              color =
+                when {
+                  tokens.isRichCustomTheme && closeFocused -> tokens.cardFocused
+                  closeFocused -> BroadcastCardFocused
+                  tokens.isRichCustomTheme -> tokens.cardElevated
+                  else -> BroadcastSurfaceElevated
+                },
+              border =
+                BorderStroke(
+                  width = 1.5.dp,
+                  color =
+                    when {
+                      tokens.isRichCustomTheme && closeFocused -> Color.White
+                      closeFocused -> BroadcastOrange
+                      tokens.isRichCustomTheme -> tokens.borderDefault
+                      else -> BroadcastBorder
+                    },
+                ),
               modifier =
                 Modifier
                   .minimumInteractiveComponentSize()
                   .onFocusChanged { closeFocused = it.isFocused }
                   .testTag("settings_close_button"),
             ) {
+              val closeInk =
+                if (tokens.isRichCustomTheme && closeFocused) tokens.cardFocusedInk else BroadcastTextPrimary
               Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
-                Icon(Icons.Rounded.Close, contentDescription = strings.actionClose, tint = BroadcastTextPrimary, modifier = Modifier.size(18.dp))
-                Text(text = strings.actionClose, style = MaterialTheme.typography.labelMedium, color = BroadcastTextPrimary)
+                Icon(Icons.Rounded.Close, contentDescription = strings.actionClose, tint = closeInk, modifier = Modifier.size(18.dp))
+                Text(text = strings.actionClose, style = MaterialTheme.typography.labelMedium, color = closeInk)
               }
             }
           }
@@ -370,6 +404,13 @@ fun SettingsScreenOverlay(
                 modifier = Modifier.widthIn(min = 76.dp).testTag("settings_tab_player"),
               )
               SettingsTabChip(
+                label = strings.settingsTabThemes,
+                iconPainter = painterResource(R.drawable.ic_theme_palette),
+                selected = activeTab == SettingsTab.THEMES,
+                onClick = { activeTab = SettingsTab.THEMES },
+                modifier = Modifier.widthIn(min = 76.dp).testTag("settings_tab_themes"),
+              )
+              SettingsTabChip(
                 label = strings.settingsTabDiagnostics,
                 iconPainter = painterResource(R.drawable.ic_bug_report),
                 selected = activeTab == SettingsTab.DIAGNOSTICS,
@@ -408,6 +449,8 @@ fun SettingsScreenOverlay(
               onSelectThemeMode = onSelectThemeMode,
               onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
               onResetReceiverThemeStyle = onResetReceiverThemeStyle,
+              onUpdateCustomThemeStyles = onUpdateCustomThemeStyles,
+              onResetCustomThemeStyleFor = onResetCustomThemeStyleFor,
               onToggleSaveLogosLocally = onToggleSaveLogosLocally,
               onCacheLogosNow = onCacheLogosNow,
               onClearCachedLogos = onClearCachedLogos,
@@ -428,14 +471,15 @@ fun SettingsScreenOverlay(
           ) {
             @OptIn(ExperimentalFoundationApi::class)
             CompositionLocalProvider(LocalBringIntoViewSpec provides EdgeOnlyBringIntoViewSpec) {
+              val railShape = if (tokens.isRichCustomTheme) tokens.cardShape else RoundedCornerShape(20.dp)
               Column(
                 modifier =
                   Modifier
                     .weight(0.28f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(railShape)
                     .background(panelGlassBrush)
-                    .border(1.dp, panelBorderColor, RoundedCornerShape(20.dp))
+                    .border(1.dp, panelBorderColor, railShape)
                     .padding(12.dp)
                     .verticalScroll(rememberScrollState())
                     .focusGroup(),
@@ -486,6 +530,13 @@ fun SettingsScreenOverlay(
                 testTag = "settings_tab_player",
               )
               SettingsSidebarItem(
+                label = strings.settingsTabThemes,
+                iconPainter = painterResource(R.drawable.ic_theme_palette),
+                selected = activeTab == SettingsTab.THEMES,
+                onClick = { activeTab = SettingsTab.THEMES },
+                testTag = "settings_tab_themes",
+              )
+              SettingsSidebarItem(
                 label = strings.settingsTabDiagnostics,
                 iconPainter = painterResource(R.drawable.ic_bug_report),
                 selected = activeTab == SettingsTab.DIAGNOSTICS,
@@ -525,6 +576,8 @@ fun SettingsScreenOverlay(
               onSelectThemeMode = onSelectThemeMode,
               onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
               onResetReceiverThemeStyle = onResetReceiverThemeStyle,
+              onUpdateCustomThemeStyles = onUpdateCustomThemeStyles,
+              onResetCustomThemeStyleFor = onResetCustomThemeStyleFor,
               onToggleSaveLogosLocally = onToggleSaveLogosLocally,
               onCacheLogosNow = onCacheLogosNow,
               onClearCachedLogos = onClearCachedLogos,
@@ -588,6 +641,8 @@ private fun SettingsContentContainer(
   onSelectThemeMode: (AppThemeMode) -> Unit,
   onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit,
   onResetReceiverThemeStyle: () -> Unit,
+  onUpdateCustomThemeStyles: (AllCustomThemeStyles) -> Unit,
+  onResetCustomThemeStyleFor: (AppThemeMode) -> Unit,
   onToggleSaveLogosLocally: (Boolean) -> Unit,
   onCacheLogosNow: () -> Unit,
   onClearCachedLogos: () -> Unit,
@@ -602,22 +657,29 @@ private fun SettingsContentContainer(
   modifier: Modifier = Modifier,
 ) {
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val tokens = LocalAppThemeTokens.current
   val contentBrush =
-    if (isReceiverTheme) {
-      Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom))
-    } else {
-      Brush.verticalGradient(listOf(BroadcastSurfaceGlass, BroadcastSurfaceGlass))
+    when {
+      tokens.isRichCustomTheme -> tokens.sidebarBrush
+      isReceiverTheme -> Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom))
+      else -> Brush.verticalGradient(listOf(BroadcastSurfaceGlass, BroadcastSurfaceGlass))
     }
-  val contentBorder = if (isReceiverTheme) ReceiverBorderBlue else BroadcastBorder
+  val contentBorder =
+    when {
+      tokens.isRichCustomTheme -> tokens.borderSelected
+      isReceiverTheme -> ReceiverBorderBlue
+      else -> BroadcastBorder
+    }
+  val contentShape = if (tokens.isRichCustomTheme) tokens.cardShape else RoundedCornerShape(20.dp)
 
   @OptIn(ExperimentalFoundationApi::class)
   CompositionLocalProvider(LocalBringIntoViewSpec provides EdgeOnlyBringIntoViewSpec) {
     Column(
       modifier =
         modifier
-          .clip(RoundedCornerShape(20.dp))
+          .clip(contentShape)
           .background(contentBrush)
-          .border(1.dp, contentBorder, RoundedCornerShape(20.dp))
+          .border(1.dp, contentBorder, contentShape)
           .padding(18.dp)
           .verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -685,9 +747,17 @@ private fun SettingsContentContainer(
             state = state,
             onUpdateOsdTimeout = onUpdateOsdTimeout,
             onUpdateShowPlayerTopIcons = onUpdateShowPlayerTopIcons,
+          )
+        }
+
+        SettingsTab.THEMES -> {
+          ThemesSettingsSection(
+            state = state,
             onSelectThemeMode = onSelectThemeMode,
             onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
             onResetReceiverThemeStyle = onResetReceiverThemeStyle,
+            onUpdateCustomThemeStyles = onUpdateCustomThemeStyles,
+            onResetCustomThemeStyleFor = onResetCustomThemeStyleFor,
           )
         }
 
@@ -1719,13 +1789,9 @@ private fun PlayerSettingsSection(
   state: MubasherUiState,
   onUpdateOsdTimeout: (Int) -> Unit,
   onUpdateShowPlayerTopIcons: (Boolean) -> Unit,
-  onSelectThemeMode: (AppThemeMode) -> Unit,
-  onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit,
-  onResetReceiverThemeStyle: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
   val prefs = state.remotePreferences
-  val stylePrefs = state.receiverThemeStyle
 
   Text(
     text = strings.playerSettingsTitle,
@@ -1738,42 +1804,6 @@ private fun PlayerSettingsSection(
     style = MaterialTheme.typography.bodyMedium,
     color = BroadcastTextSecondary,
   )
-
-  HorizontalDivider(color = BroadcastBorder)
-
-  Text(
-    text = strings.playerThemeTitle,
-    style = MaterialTheme.typography.titleMedium,
-    color = BroadcastTextPrimary,
-    fontWeight = FontWeight.Bold,
-  )
-  Text(
-    text = strings.playerThemeDesc,
-    style = MaterialTheme.typography.bodySmall,
-    color = BroadcastTextSecondary,
-  )
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    SelectableOptionRow(
-      title = strings.themeDefaultLabel,
-      selected = state.themeMode == AppThemeMode.DEFAULT,
-      onClick = { onSelectThemeMode(AppThemeMode.DEFAULT) },
-      testTag = "theme_mode_default",
-    )
-    SelectableOptionRow(
-      title = strings.themeReceiverLabel,
-      selected = state.themeMode == AppThemeMode.RECEIVER,
-      onClick = { onSelectThemeMode(AppThemeMode.RECEIVER) },
-      testTag = "theme_mode_receiver",
-    )
-  }
-
-  if (state.themeMode == AppThemeMode.RECEIVER) {
-    ReceiverThemeCustomizationCard(
-      stylePrefs = stylePrefs,
-      onUpdate = onUpdateReceiverThemeStyle,
-      onReset = onResetReceiverThemeStyle,
-    )
-  }
 
   HorizontalDivider(color = BroadcastBorder)
 
@@ -1902,7 +1932,10 @@ private fun EditChannelLinkDialog(
 ) {
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var urlText by remember(channel.id) { mutableStateOf(channel.streamUrl) }
+  val dialogShape = if (isRichTheme) tokens.dialogShape else RoundedCornerShape(20.dp)
 
   Box(
     modifier =
@@ -1922,9 +1955,17 @@ private fun EditChannelLinkDialog(
         Modifier
           .fillMaxWidth()
           .widthIn(max = 520.dp)
-          .clip(RoundedCornerShape(20.dp))
-          .background(Color(0xF70B101C))
-          .border(1.5.dp, Brush.linearGradient(listOf(BroadcastCrimson, BroadcastOrange)), RoundedCornerShape(20.dp))
+          .clip(dialogShape)
+          .then(
+            if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+            else Modifier.background(Color(0xF70B101C))
+          )
+          .border(
+            1.5.dp,
+            if (isRichTheme) Brush.linearGradient(listOf(tokens.accentPrimary, tokens.accentSecondary))
+            else Brush.linearGradient(listOf(BroadcastCrimson, BroadcastOrange)),
+            dialogShape,
+          )
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -1936,7 +1977,7 @@ private fun EditChannelLinkDialog(
       Text(
         text = "${strings.editChannelUrlDialogTitle}: ${channel.displayName(language)}",
         style = MaterialTheme.typography.titleMedium,
-        color = BroadcastTextPrimary,
+        color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
         fontWeight = FontWeight.Bold,
       )
       OutlinedTextField(
@@ -1976,13 +2017,17 @@ private fun SettingsSidebarItem(
   onClick: () -> Unit,
   testTag: String,
 ) {
+  val tokens = LocalAppThemeTokens.current
   var isFocused by remember { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(14.dp),
+    shape = if (tokens.isRichCustomTheme) tokens.rowShape else RoundedCornerShape(14.dp),
     color =
       when {
+        tokens.isRichCustomTheme && isFocused -> tokens.cardFocused
+        tokens.isRichCustomTheme && selected -> tokens.cardSelected
+        tokens.isRichCustomTheme -> tokens.cardSurface
         isFocused -> Color(0xFF283246)
         selected -> Color(0xFF1D2636)
         else -> BroadcastSurfaceElevated.copy(alpha = 0.72f)
@@ -1990,7 +2035,15 @@ private fun SettingsSidebarItem(
     border =
       BorderStroke(
         width = if (isFocused) 2.dp else if (selected) 1.5.dp else 1.dp,
-        color = if (isFocused) Color.White else if (selected) Color(0xFFD1D5DB) else BroadcastBorder,
+        color =
+          when {
+            tokens.isRichCustomTheme && isFocused -> Color.White
+            tokens.isRichCustomTheme && selected -> tokens.accentPrimary
+            tokens.isRichCustomTheme -> tokens.borderDefault
+            isFocused -> Color.White
+            selected -> Color(0xFFD1D5DB)
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       Modifier
@@ -2000,6 +2053,13 @@ private fun SettingsSidebarItem(
         .onFocusChanged { isFocused = it.isFocused }
         .testTag(testTag),
   ) {
+    val itemInk =
+      when {
+        tokens.isRichCustomTheme && isFocused -> tokens.cardFocusedInk
+        tokens.isRichCustomTheme && selected -> tokens.textPrimary
+        tokens.isRichCustomTheme -> tokens.textPrimary
+        else -> Color.White
+      }
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -2008,13 +2068,20 @@ private fun SettingsSidebarItem(
       Icon(
         painter = iconPainter,
         contentDescription = null,
-        tint = if (isFocused || selected) Color.White else BroadcastTextSecondary,
+        tint =
+          when {
+            tokens.isRichCustomTheme && isFocused -> tokens.cardFocusedInk
+            tokens.isRichCustomTheme && selected -> tokens.accentPrimary
+            tokens.isRichCustomTheme -> tokens.textSecondary
+            isFocused || selected -> Color.White
+            else -> BroadcastTextSecondary
+          },
         modifier = Modifier.size(20.dp),
       )
       Text(
         text = label,
         style = MaterialTheme.typography.titleMedium,
-        color = Color.White,
+        color = itemInk,
         fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -2032,12 +2099,16 @@ private fun SettingsTabChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val tokens = LocalAppThemeTokens.current
   var isFocused by remember { mutableStateOf(false) }
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(12.dp),
+    shape = if (tokens.isRichCustomTheme) tokens.pillShape else RoundedCornerShape(12.dp),
     color =
       when {
+        tokens.isRichCustomTheme && isFocused -> tokens.cardFocused
+        tokens.isRichCustomTheme && selected -> tokens.cardSelected
+        tokens.isRichCustomTheme -> tokens.cardSurface
         isFocused -> Color(0xFF283246)
         selected -> Color(0xFF1D2636)
         else -> BroadcastSurfaceElevated
@@ -2045,7 +2116,15 @@ private fun SettingsTabChip(
     border =
       BorderStroke(
         width = if (isFocused) 2.dp else if (selected) 1.5.dp else 1.dp,
-        color = if (isFocused) Color.White else if (selected) Color(0xFFD1D5DB) else BroadcastBorder,
+        color =
+          when {
+            tokens.isRichCustomTheme && isFocused -> Color.White
+            tokens.isRichCustomTheme && selected -> tokens.accentPrimary
+            tokens.isRichCustomTheme -> tokens.borderDefault
+            isFocused -> Color.White
+            selected -> Color(0xFFD1D5DB)
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       modifier
@@ -2053,16 +2132,30 @@ private fun SettingsTabChip(
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .onFocusChanged { isFocused = it.isFocused },
   ) {
+    val chipInk =
+      if (tokens.isRichCustomTheme && isFocused) tokens.cardFocusedInk
+      else Color.White
     Column(
       modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      Icon(painter = iconPainter, contentDescription = null, tint = if (selected || isFocused) Color.White else BroadcastTextSecondary, modifier = Modifier.size(18.dp))
+      Icon(
+        painter = iconPainter,
+        contentDescription = null,
+        tint =
+          when {
+            tokens.isRichCustomTheme && isFocused -> tokens.cardFocusedInk
+            tokens.isRichCustomTheme && selected -> tokens.accentPrimary
+            selected || isFocused -> Color.White
+            else -> BroadcastTextSecondary
+          },
+        modifier = Modifier.size(18.dp),
+      )
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        color = Color.White,
+        color = chipInk,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -2071,20 +2164,24 @@ private fun SettingsTabChip(
 }
 
 @Composable
-private fun SelectableOptionRow(
+internal fun SelectableOptionRow(
   title: String,
   subtitle: String? = null,
   selected: Boolean,
   onClick: () -> Unit,
   testTag: String,
 ) {
+  val tokens = LocalAppThemeTokens.current
   var isFocused by remember { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(14.dp),
+    shape = if (tokens.isRichCustomTheme) tokens.rowShape else RoundedCornerShape(14.dp),
     color =
       when {
+        tokens.isRichCustomTheme && isFocused -> tokens.cardFocused
+        tokens.isRichCustomTheme && selected -> tokens.cardSelected
+        tokens.isRichCustomTheme -> tokens.cardSurface
         isFocused -> Color(0xFF283246)
         selected -> Color(0xFF1D2636)
         else -> BroadcastSurfaceElevated.copy(alpha = 0.72f)
@@ -2092,7 +2189,15 @@ private fun SelectableOptionRow(
     border =
       BorderStroke(
         width = if (isFocused) 2.dp else if (selected) 1.5.dp else 1.dp,
-        color = if (isFocused) Color.White else if (selected) Color(0xFFD1D5DB) else BroadcastBorder,
+        color =
+          when {
+            tokens.isRichCustomTheme && isFocused -> Color.White
+            tokens.isRichCustomTheme && selected -> tokens.accentPrimary
+            tokens.isRichCustomTheme -> tokens.borderDefault
+            isFocused -> Color.White
+            selected -> Color(0xFFD1D5DB)
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       Modifier
@@ -2101,6 +2206,12 @@ private fun SelectableOptionRow(
         .onFocusChanged { isFocused = it.isFocused }
         .testTag(testTag),
   ) {
+    val primaryInk =
+      if (tokens.isRichCustomTheme && isFocused) tokens.cardFocusedInk else Color.White
+    val secondaryInk =
+      if (tokens.isRichCustomTheme && isFocused) tokens.cardFocusedInk.copy(alpha = 0.8f)
+      else if (tokens.isRichCustomTheme) tokens.textSecondary
+      else BroadcastTextSecondary
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -2110,390 +2221,29 @@ private fun SelectableOptionRow(
         Text(
           text = title,
           style = MaterialTheme.typography.bodyLarge,
-          color = Color.White,
+          color = primaryInk,
           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         )
         if (!subtitle.isNullOrBlank()) {
           Text(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,
-            color = BroadcastTextSecondary,
+            color = secondaryInk,
           )
         }
       }
       if (selected) {
-        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = BroadcastEmerald, modifier = Modifier.size(20.dp))
-      }
-    }
-  }
-}
-
-
-
-@Composable
-private fun ReceiverThemeCustomizationCard(
-  stylePrefs: ReceiverThemeStylePreferences,
-  onUpdate: (ReceiverThemeStylePreferences) -> Unit,
-  onReset: () -> Unit,
-) {
-  val strings = LocalAppStrings.current
-  val channelNameColor = Color(stylePrefs.channelNameColorArgb)
-  val epgColor = Color(stylePrefs.epgColorArgb)
-  val highlightColor = Color(stylePrefs.highlightTextColorArgb)
-
-  Column(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp))
-        .background(BroadcastSurfaceElevated.copy(alpha = 0.65f))
-        .border(1.dp, ReceiverBorderBlue, RoundedCornerShape(16.dp))
-        .padding(14.dp)
-        .testTag("receiver_theme_customization_card"),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text(
-        text = strings.themeCustomizeTitle,
-        style = MaterialTheme.typography.titleMedium,
-        color = BroadcastTextPrimary,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.weight(1f),
-      )
-      SettingsTvActionButton(
-        label = strings.themeResetButton,
-        onClick = onReset,
-        iconPainter = painterResource(R.drawable.ic_restart_alt),
-        tone = SettingsButtonTone.SECONDARY,
-        modifier = Modifier.testTag("receiver_theme_reset_button"),
-      )
-    }
-
-    // Live Preview Strip (Normal row + Highlighted cyan row)
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(12.dp))
-          .background(Color(0xFF10141D))
-          .border(1.dp, BroadcastBorder, RoundedCornerShape(12.dp))
-          .padding(vertical = 8.dp)
-          .testTag("receiver_theme_live_preview"),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(
-        text = strings.themePreviewLabel,
-        style = MaterialTheme.typography.labelSmall,
-        color = BroadcastTextSecondary,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-      )
-      // Normal row preview
-      Row(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .background(Brush.horizontalGradient(listOf(ReceiverRowBg, ReceiverRowBgMid, Color.Transparent)))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Text(
-          text = "0061",
-          color = Color.White,
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = 15.sp,
-        )
-        ChannelLogoBadge(
-          logoUrl = "",
-          channelName = "AK",
-          width = 48.dp,
-          height = 32.dp,
-          cornerRadius = 4.dp,
-          innerPadding = 0.dp,
-          isCircular = false,
-          transparentBackground = true,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Alkass five HD",
-            color = channelNameColor,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = stylePrefs.channelNameSizeSp.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = strings.defaultCurrentProgram,
-            color = epgColor,
-            fontSize = stylePrefs.epgSizeSp.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        Box(
-          modifier =
-            Modifier
-              .clip(RoundedCornerShape(4.dp))
-              .background(ReceiverBadgeBg)
-              .border(1.dp, ReceiverBadgeBorder, RoundedCornerShape(4.dp))
-              .padding(horizontal = 5.dp, vertical = 2.dp),
-        ) {
-          Text(
-            text = "HD",
-            color = Color.White,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 10.sp,
-          )
-        }
-      }
-      // Highlighted row preview
-      Row(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .background(
-              Brush.horizontalGradient(
-                0.0f to Color.Transparent,
-                0.08f to ReceiverRowFocusEnd.copy(alpha = 0.85f),
-                0.24f to ReceiverRowFocusStart,
-                0.52f to ReceiverRowFocusCenter,
-                0.80f to ReceiverRowFocusEnd,
-                0.93f to ReceiverRowFocusEnd.copy(alpha = 0.52f),
-                1.0f to Color.Transparent,
-              )
-            )
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
         Icon(
-          imageVector = Icons.Rounded.PlayArrow,
+          Icons.Rounded.CheckCircle,
           contentDescription = null,
-          tint = highlightColor,
-          modifier = Modifier.size(16.dp),
-        )
-        Text(
-          text = "0062",
-          color = highlightColor,
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = 15.sp,
-        )
-        ChannelLogoBadge(
-          logoUrl = "",
-          channelName = "AK",
-          width = 48.dp,
-          height = 32.dp,
-          cornerRadius = 4.dp,
-          innerPadding = 0.dp,
-          isCircular = false,
-          transparentBackground = true,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Alkass six HD",
-            color = highlightColor,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = stylePrefs.highlightNameSizeSp.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = strings.defaultCurrentProgram,
-            color = highlightColor.copy(alpha = 0.88f),
-            fontWeight = FontWeight.SemiBold,
-            fontSize = stylePrefs.epgSizeSp.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        Box(
-          modifier =
-            Modifier
-              .clip(RoundedCornerShape(4.dp))
-              .background(highlightColor.copy(alpha = 0.14f))
-              .border(1.dp, highlightColor, RoundedCornerShape(4.dp))
-              .padding(horizontal = 5.dp, vertical = 2.dp),
-        ) {
-          Text(
-            text = "HD",
-            color = highlightColor,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 10.sp,
-          )
-        }
-      }
-    }
-
-    // 1. Channel Name size + color
-    ReceiverStyleAttributeGroup(
-      title = strings.themeCustomizeChannelNameLabel,
-      sizeLabel = strings.themeFontSizeLabel,
-      colorLabel = strings.themeFontColorLabel,
-      sizeOptions = ReceiverThemeStylePreferences.CHANNEL_NAME_SIZE_OPTIONS,
-      selectedSize = stylePrefs.channelNameSizeSp,
-      onSelectSize = { size -> onUpdate(stylePrefs.copy(channelNameSizeSp = size)) },
-      colorOptions = ReceiverThemeStylePreferences.CHANNEL_NAME_COLOR_OPTIONS,
-      selectedColorArgb = stylePrefs.channelNameColorArgb,
-      onSelectColor = { argb -> onUpdate(stylePrefs.copy(channelNameColorArgb = argb)) },
-      tagPrefix = "receiver_channel_name",
-    )
-
-    HorizontalDivider(color = BroadcastBorder.copy(alpha = 0.6f))
-
-    // 2. EPG size + color
-    ReceiverStyleAttributeGroup(
-      title = strings.themeCustomizeEpgLabel,
-      sizeLabel = strings.themeFontSizeLabel,
-      colorLabel = strings.themeFontColorLabel,
-      sizeOptions = ReceiverThemeStylePreferences.EPG_SIZE_OPTIONS,
-      selectedSize = stylePrefs.epgSizeSp,
-      onSelectSize = { size -> onUpdate(stylePrefs.copy(epgSizeSp = size)) },
-      colorOptions = ReceiverThemeStylePreferences.EPG_COLOR_OPTIONS,
-      selectedColorArgb = stylePrefs.epgColorArgb,
-      onSelectColor = { argb -> onUpdate(stylePrefs.copy(epgColorArgb = argb)) },
-      tagPrefix = "receiver_epg",
-    )
-
-    HorizontalDivider(color = BroadcastBorder.copy(alpha = 0.6f))
-
-    // 3. Highlighted row size + color
-    ReceiverStyleAttributeGroup(
-      title = strings.themeCustomizeHighlightLabel,
-      sizeLabel = strings.themeFontSizeLabel,
-      colorLabel = strings.themeFontColorLabel,
-      sizeOptions = ReceiverThemeStylePreferences.HIGHLIGHT_NAME_SIZE_OPTIONS,
-      selectedSize = stylePrefs.highlightNameSizeSp,
-      onSelectSize = { size -> onUpdate(stylePrefs.copy(highlightNameSizeSp = size)) },
-      colorOptions = ReceiverThemeStylePreferences.HIGHLIGHT_COLOR_OPTIONS,
-      selectedColorArgb = stylePrefs.highlightTextColorArgb,
-      onSelectColor = { argb -> onUpdate(stylePrefs.copy(highlightTextColorArgb = argb)) },
-      tagPrefix = "receiver_highlight",
-    )
-  }
-}
-
-@Composable
-private fun ReceiverStyleAttributeGroup(
-  title: String,
-  sizeLabel: String,
-  colorLabel: String,
-  sizeOptions: List<Int>,
-  selectedSize: Int,
-  onSelectSize: (Int) -> Unit,
-  colorOptions: List<Long>,
-  selectedColorArgb: Long,
-  onSelectColor: (Long) -> Unit,
-  tagPrefix: String,
-) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(
-      text = title,
-      style = MaterialTheme.typography.labelLarge,
-      color = ReceiverHeaderArrowBg,
-      fontWeight = FontWeight.Bold,
-    )
-
-    Row(
-      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Text(
-        text = sizeLabel,
-        style = MaterialTheme.typography.labelSmall,
-        color = BroadcastTextSecondary,
-      )
-      sizeOptions.forEach { sizeSp ->
-        val isSelected = selectedSize == sizeSp
-        var isFocused by remember { mutableStateOf(false) }
-        Surface(
-          onClick = { onSelectSize(sizeSp) },
-          shape = RoundedCornerShape(10.dp),
-          color =
+          tint =
             when {
-              isFocused -> Color(0xFF283246)
-              isSelected -> Color(0xFF1D2636)
-              else -> BroadcastSurface
+              tokens.isRichCustomTheme && isFocused -> tokens.cardFocusedInk
+              tokens.isRichCustomTheme -> tokens.accentPrimary
+              else -> BroadcastEmerald
             },
-          border =
-            BorderStroke(
-              width = if (isFocused || isSelected) 1.5.dp else 1.dp,
-              color =
-                when {
-                  isFocused -> Color.White
-                  isSelected -> ReceiverHeaderArrowBg
-                  else -> BroadcastBorder
-                },
-            ),
-          modifier =
-            Modifier
-              .minimumInteractiveComponentSize()
-              .onFocusChanged { isFocused = it.isFocused }
-              .testTag("${tagPrefix}_size_$sizeSp"),
-        ) {
-          Text(
-            text = "${sizeSp}sp",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isSelected || isFocused) Color.White else BroadcastTextSecondary,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-          )
-        }
-      }
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Text(
-        text = colorLabel,
-        style = MaterialTheme.typography.labelSmall,
-        color = BroadcastTextSecondary,
-      )
-      colorOptions.forEachIndexed { idx, argb ->
-        val swatchColor = Color(argb)
-        val isSelected = selectedColorArgb == argb
-        var isFocused by remember { mutableStateOf(false) }
-        val isLightSwatch =
-          (swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f) > 0.6f
-        Surface(
-          onClick = { onSelectColor(argb) },
-          shape = CircleShape,
-          color = swatchColor,
-          border =
-            BorderStroke(
-              width = if (isFocused) 3.dp else if (isSelected) 2.5.dp else 1.5.dp,
-              color =
-                when {
-                  isFocused -> Color.White
-                  isSelected -> ReceiverHeaderArrowBg
-                  else -> BroadcastBorder
-                },
-            ),
-          modifier =
-            Modifier
-              .minimumInteractiveComponentSize()
-              .size(48.dp)
-              .onFocusChanged { isFocused = it.isFocused }
-              .testTag("${tagPrefix}_color_$idx"),
-        ) {
-          if (isSelected) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-              Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = if (isLightSwatch) Color(0xFF04142B) else Color.White,
-                modifier = Modifier.size(18.dp),
-              )
-            }
-          }
-        }
+          modifier = Modifier.size(20.dp),
+        )
       }
     }
   }

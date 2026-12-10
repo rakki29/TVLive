@@ -20,7 +20,11 @@ import com.example.dvr.DvrRuntimeCoordinator
 import com.example.i18n.AppLanguage
 import com.example.i18n.AppStringsProvider
 import com.example.model.ActiveRecordingState
+import com.example.model.AllCustomThemeStyles
 import com.example.model.AppThemeMode
+import com.example.model.AuroraThemeStylePreferences
+import com.example.model.CinemaThemeStylePreferences
+import com.example.model.NeonThemeStylePreferences
 import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.Channel
 import com.example.model.ChannelEpg
@@ -118,6 +122,7 @@ data class MubasherUiState(
   val language: AppLanguage = AppLanguage.ENGLISH,
   val themeMode: AppThemeMode = AppThemeMode.DEFAULT,
   val receiverThemeStyle: ReceiverThemeStylePreferences = ReceiverThemeStylePreferences(),
+  val customThemeStyles: AllCustomThemeStyles = AllCustomThemeStyles(),
   val remotePreferences: RemotePreferences = RemotePreferences(),
   val networkPreferences: NetworkPreferences = NetworkPreferences(),
   val epgTimeZoneMode: EpgTimeZoneMode = EpgTimeZoneMode.MOROCCO,
@@ -663,6 +668,7 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
             language = snapshot.language,
             themeMode = snapshot.themeMode,
             receiverThemeStyle = snapshot.receiverThemeStyle,
+            customThemeStyles = snapshot.customThemeStyles,
             remotePreferences = snapshot.remotePreferences,
             networkPreferences = snapshot.networkPreferences,
             epgTimeZoneMode = snapshot.epgTimeZoneMode,
@@ -1040,6 +1046,27 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
     val defaults = ReceiverThemeStylePreferences()
     repository.saveReceiverThemeStyle(defaults)
     _uiState.update { it.copy(receiverThemeStyle = defaults) }
+  }
+
+  fun updateCustomThemeStyles(updated: AllCustomThemeStyles) {
+    repository.saveCustomThemeStyles(updated)
+    _uiState.update { it.copy(customThemeStyles = updated) }
+  }
+
+  fun resetCustomThemeStyleFor(mode: AppThemeMode) {
+    val cur = _uiState.value.customThemeStyles
+    val updated =
+      when (mode) {
+        AppThemeMode.CINEMA_OLED -> cur.copy(cinema = CinemaThemeStylePreferences())
+        AppThemeMode.NEON_PULSE -> cur.copy(neon = NeonThemeStylePreferences())
+        AppThemeMode.AURORA_GLASS -> cur.copy(aurora = AuroraThemeStylePreferences())
+        AppThemeMode.RECEIVER -> {
+          resetReceiverThemeStyle()
+          return
+        }
+        AppThemeMode.DEFAULT -> return
+      }
+    updateCustomThemeStyles(updated)
   }
 
   fun updateUpDownAction(action: DpadUpDownAction) {

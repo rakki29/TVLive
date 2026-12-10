@@ -80,6 +80,7 @@ import com.example.ui.theme.BroadcastSurface
 import com.example.ui.theme.BroadcastSurfaceElevated
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.util.AppUpdateChecker
 import com.example.util.AppUpdateInfo
 import com.example.util.AppUpdateState
@@ -103,6 +104,8 @@ fun PlayerDialogsOverlay(
 
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val primaryFocusRequester = remember { FocusRequester() }
 
   LaunchedEffect(activeDialog) {
@@ -110,6 +113,7 @@ fun PlayerDialogsOverlay(
     runCatching { primaryFocusRequester.requestFocus() }
   }
 
+  val dialogShape = if (isRichTheme) tokens.dialogShape else RoundedCornerShape(18.dp)
   Box(
     modifier =
       Modifier
@@ -128,9 +132,16 @@ fun PlayerDialogsOverlay(
         Modifier
           .fillMaxWidth()
           .widthIn(max = 500.dp)
-          .clip(RoundedCornerShape(18.dp))
-          .background(Color(0xF50E1014))
-          .border(1.5.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+          .clip(dialogShape)
+          .then(
+            if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+            else Modifier.background(Color(0xF50E1014))
+          )
+          .border(
+            1.5.dp,
+            if (isRichTheme) tokens.borderSelected else Color.White.copy(alpha = 0.45f),
+            dialogShape,
+          )
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -140,6 +151,16 @@ fun PlayerDialogsOverlay(
           .testTag("player_osd_dialog"),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      if (isRichTheme && tokens.showAccentHairline) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(2.dp)
+              .clip(RoundedCornerShape(50))
+              .background(tokens.accentHairlineBrush),
+        )
+      }
       val (titleText, iconPainter) =
         when (activeDialog) {
           OsdDialog.QUALITY -> strings.dialogQualityTitle to painterResource(R.drawable.ic_high_quality)
@@ -157,7 +178,7 @@ fun PlayerDialogsOverlay(
         onClose = onDismiss,
       )
 
-      HorizontalDivider(color = BroadcastBorder)
+      HorizontalDivider(color = if (isRichTheme) tokens.borderDefault else BroadcastBorder)
 
       when (activeDialog) {
         OsdDialog.QUALITY -> {
@@ -173,7 +194,7 @@ fun PlayerDialogsOverlay(
             Text(
               text = strings.dialogNoQualities,
               style = MaterialTheme.typography.bodyMedium,
-              color = BroadcastTextSecondary,
+              color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
               modifier = Modifier.padding(vertical = 8.dp),
             )
             if (videoQualities.isEmpty()) {
@@ -206,7 +227,7 @@ fun PlayerDialogsOverlay(
             Text(
               text = strings.dialogNoAudio,
               style = MaterialTheme.typography.bodyMedium,
-              color = BroadcastTextSecondary,
+              color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
               modifier = Modifier.padding(vertical = 12.dp),
             )
             DialogActionCloseButton(
@@ -235,7 +256,7 @@ fun PlayerDialogsOverlay(
             Text(
               text = strings.dialogNoSubtitles,
               style = MaterialTheme.typography.bodyMedium,
-              color = BroadcastTextSecondary,
+              color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
               modifier = Modifier.padding(vertical = 8.dp),
             )
           }
@@ -270,15 +291,19 @@ fun PlayerDialogsOverlay(
                 Text(
                   text = cur.description,
                   style = MaterialTheme.typography.bodyMedium,
-                  color = BroadcastTextSecondary,
+                  color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
                 )
               }
             }
             epg?.next?.let { nxt ->
               InfoKeyValue(strings.infoNextProg, nxt.title)
             }
-            HorizontalDivider(color = BroadcastBorder)
-            InfoKeyValue(strings.infoResolution, telemetry.resolutionLabel, valueColor = Color.White)
+            HorizontalDivider(color = if (isRichTheme) tokens.borderDefault else BroadcastBorder)
+            InfoKeyValue(
+              strings.infoResolution,
+              telemetry.resolutionLabel,
+              valueColor = if (isRichTheme) tokens.accentPrimary else Color.White,
+            )
             InfoKeyValue(strings.infoCodecs, "${telemetry.videoCodec} • ${telemetry.audioCodec}")
             InfoKeyValue(strings.infoBitrate, telemetry.bitrateLabel)
             InfoKeyValue(strings.infoFramerate, telemetry.frameRateLabel)
@@ -304,6 +329,8 @@ fun ExitConfirmDialog(
   if (!visible) return
 
   val strings = LocalAppStrings.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val stayFocusRequester = remember { FocusRequester() }
 
   LaunchedEffect(visible) {
@@ -311,6 +338,8 @@ fun ExitConfirmDialog(
     runCatching { stayFocusRequester.requestFocus() }
   }
 
+  val dialogShape = if (isRichTheme) tokens.dialogShape else RoundedCornerShape(18.dp)
+  val pillShape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(12.dp)
   Box(
     modifier =
       Modifier
@@ -329,9 +358,16 @@ fun ExitConfirmDialog(
         Modifier
           .fillMaxWidth()
           .widthIn(max = 420.dp)
-          .clip(RoundedCornerShape(18.dp))
-          .background(Color(0xF70E1014))
-          .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+          .clip(dialogShape)
+          .then(
+            if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+            else Modifier.background(Color(0xF70E1014))
+          )
+          .border(
+            1.5.dp,
+            if (isRichTheme) tokens.borderSelected else Color.White.copy(alpha = 0.55f),
+            dialogShape,
+          )
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -341,6 +377,16 @@ fun ExitConfirmDialog(
           .testTag("exit_confirm_dialog"),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      if (isRichTheme && tokens.showAccentHairline) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(2.dp)
+              .clip(RoundedCornerShape(50))
+              .background(tokens.accentHairlineBrush),
+        )
+      }
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -348,13 +394,13 @@ fun ExitConfirmDialog(
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
           contentDescription = null,
-          tint = Color.White,
+          tint = if (isRichTheme) tokens.accentPrimary else Color.White,
           modifier = Modifier.size(24.dp),
         )
         Text(
           text = strings.exitDialogTitle,
           style = MaterialTheme.typography.titleLarge,
-          color = Color.White,
+          color = if (isRichTheme) tokens.textPrimary else Color.White,
           fontWeight = FontWeight.Bold,
         )
       }
@@ -362,7 +408,7 @@ fun ExitConfirmDialog(
       Text(
         text = strings.exitDialogMessage,
         style = MaterialTheme.typography.bodyMedium,
-        color = BroadcastTextSecondary,
+        color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
       )
 
       Spacer(modifier = Modifier.height(4.dp))
@@ -374,9 +420,19 @@ fun ExitConfirmDialog(
         var stayFocused by remember { mutableStateOf(false) }
         Surface(
           onClick = onDismiss,
-          shape = RoundedCornerShape(12.dp),
-          color = if (stayFocused) Color.White else BroadcastSurfaceElevated,
-          border = BorderStroke(if (stayFocused) 2.dp else 1.dp, if (stayFocused) Color.White else BroadcastBorder),
+          shape = pillShape,
+          color =
+            when {
+              isRichTheme && stayFocused -> tokens.cardFocused
+              isRichTheme -> tokens.cardElevated
+              stayFocused -> Color.White
+              else -> BroadcastSurfaceElevated
+            },
+          border =
+            BorderStroke(
+              if (stayFocused) 2.dp else 1.dp,
+              if (stayFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+            ),
           modifier =
             Modifier
               .weight(1f)
@@ -390,7 +446,13 @@ fun ExitConfirmDialog(
             Text(
               text = strings.exitCancelButton,
               style = MaterialTheme.typography.labelMedium,
-              color = if (stayFocused) Color(0xFF090A0D) else Color.White,
+              color =
+                when {
+                  isRichTheme && stayFocused -> tokens.cardFocusedInk
+                  isRichTheme -> tokens.textPrimary
+                  stayFocused -> Color(0xFF090A0D)
+                  else -> Color.White
+                },
               fontWeight = FontWeight.Bold,
             )
           }
@@ -399,9 +461,18 @@ fun ExitConfirmDialog(
         var exitFocused by remember { mutableStateOf(false) }
         Surface(
           onClick = onConfirmExit,
-          shape = RoundedCornerShape(12.dp),
-          color = if (exitFocused) BroadcastLiveDot else BroadcastSurfaceElevated,
-          border = BorderStroke(if (exitFocused) 2.dp else 1.dp, if (exitFocused) Color.White else BroadcastLiveDot.copy(alpha = 0.6f)),
+          shape = pillShape,
+          color =
+            when {
+              exitFocused -> BroadcastLiveDot
+              isRichTheme -> tokens.cardElevated
+              else -> BroadcastSurfaceElevated
+            },
+          border =
+            BorderStroke(
+              if (exitFocused) 2.dp else 1.dp,
+              if (exitFocused) Color.White else BroadcastLiveDot.copy(alpha = 0.6f),
+            ),
           modifier =
             Modifier
               .weight(1f)
@@ -446,6 +517,8 @@ fun StartupUpdateDialog(
   if (updateInfo == null && updateState !is AppUpdateState.Error) return
 
   val strings = LocalAppStrings.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val primaryRequester = remember { FocusRequester() }
   val secondaryRequester = remember { FocusRequester() }
   val ignoreRequester = remember { FocusRequester() }
@@ -482,6 +555,7 @@ fun StartupUpdateDialog(
     runCatching { actionRowRequesters[nextIdx].requestFocus() }
   }
 
+  val dialogShape = if (isRichTheme) tokens.dialogShape else RoundedCornerShape(18.dp)
   Box(
     modifier =
       Modifier
@@ -501,9 +575,16 @@ fun StartupUpdateDialog(
           .fillMaxWidth()
           .widthIn(max = 490.dp)
           .heightIn(max = 520.dp)
-          .clip(RoundedCornerShape(18.dp))
-          .background(Color(0xF70E1014))
-          .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+          .clip(dialogShape)
+          .then(
+            if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+            else Modifier.background(Color(0xF70E1014))
+          )
+          .border(
+            1.5.dp,
+            if (isRichTheme) tokens.borderSelected else Color.White.copy(alpha = 0.55f),
+            dialogShape,
+          )
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -513,6 +594,16 @@ fun StartupUpdateDialog(
           .testTag("startup_update_dialog"),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+      if (isRichTheme && tokens.showAccentHairline) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(2.dp)
+              .clip(RoundedCornerShape(50))
+              .background(tokens.accentHairlineBrush),
+        )
+      }
       // Header row with title, version badge, and close button
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -528,15 +619,22 @@ fun StartupUpdateDialog(
             modifier =
               Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(BroadcastEmerald.copy(alpha = 0.16f))
-                .border(1.dp, BroadcastEmerald.copy(alpha = 0.65f), RoundedCornerShape(10.dp)),
+                .clip(if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp))
+                .background(
+                  if (isRichTheme) tokens.accentPrimary.copy(alpha = 0.16f)
+                  else BroadcastEmerald.copy(alpha = 0.16f)
+                )
+                .border(
+                  1.dp,
+                  if (isRichTheme) tokens.accentPrimary.copy(alpha = 0.65f) else BroadcastEmerald.copy(alpha = 0.65f),
+                  if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+                ),
             contentAlignment = Alignment.Center,
           ) {
             Icon(
               imageVector = Icons.Rounded.Refresh,
               contentDescription = null,
-              tint = BroadcastEmerald,
+              tint = if (isRichTheme) tokens.accentPrimary else BroadcastEmerald,
               modifier = Modifier.size(20.dp),
             )
           }
@@ -544,7 +642,7 @@ fun StartupUpdateDialog(
             Text(
               text = strings.startupUpdateTitle,
               style = MaterialTheme.typography.titleMedium,
-              color = Color.White,
+              color = if (isRichTheme) tokens.textPrimary else Color.White,
               fontWeight = FontWeight.Bold,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -553,7 +651,7 @@ fun StartupUpdateDialog(
               Text(
                 text = strings.startupUpdateVersionBadge(BuildConfig.VERSION_NAME, updateInfo.latestVersion),
                 style = MaterialTheme.typography.labelMedium,
-                color = BroadcastOrange,
+                color = if (isRichTheme) tokens.accentSecondary else BroadcastOrange,
                 fontWeight = FontWeight.SemiBold,
               )
             }
@@ -563,9 +661,19 @@ fun StartupUpdateDialog(
         var closeFocused by remember { mutableStateOf(false) }
         Surface(
           onClick = onIgnore,
-          shape = RoundedCornerShape(10.dp),
-          color = if (closeFocused) Color.White else BroadcastSurfaceElevated,
-          border = BorderStroke(1.5.dp, if (closeFocused) Color.White else BroadcastBorder),
+          shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+          color =
+            when {
+              isRichTheme && closeFocused -> tokens.cardFocused
+              isRichTheme -> tokens.cardElevated
+              closeFocused -> Color.White
+              else -> BroadcastSurfaceElevated
+            },
+          border =
+            BorderStroke(
+              1.5.dp,
+              if (closeFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+            ),
           modifier =
             Modifier
               .minimumInteractiveComponentSize()
@@ -595,38 +703,45 @@ fun StartupUpdateDialog(
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = strings.actionClose,
-              tint = if (closeFocused) Color(0xFF090A0D) else BroadcastTextPrimary,
+              tint =
+                when {
+                  isRichTheme && closeFocused -> tokens.cardFocusedInk
+                  isRichTheme -> tokens.textPrimary
+                  closeFocused -> Color(0xFF090A0D)
+                  else -> BroadcastTextPrimary
+                },
               modifier = Modifier.size(18.dp),
             )
           }
         }
       }
 
-      HorizontalDivider(color = BroadcastBorder)
+      HorizontalDivider(color = if (isRichTheme) tokens.borderDefault else BroadcastBorder)
 
       // Release features summary
       if (updateInfo != null) {
         Text(
           text = strings.startupUpdateFeaturesLabel,
           style = MaterialTheme.typography.labelLarge,
-          color = BroadcastTextPrimary,
+          color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
           fontWeight = FontWeight.SemiBold,
         )
+        val notesShape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(12.dp)
         Box(
           modifier =
             Modifier
               .fillMaxWidth()
               .heightIn(min = 68.dp, max = 148.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(BroadcastSurface)
-              .border(1.dp, BroadcastBorder, RoundedCornerShape(12.dp))
+              .clip(notesShape)
+              .background(if (isRichTheme) tokens.cardSurface else BroadcastSurface)
+              .border(1.dp, if (isRichTheme) tokens.borderDefault else BroadcastBorder, notesShape)
               .padding(12.dp)
               .verticalScroll(rememberScrollState()),
         ) {
           Text(
             text = updateInfo.releaseNotes.trim().ifBlank { strings.startupUpdateFallbackFeatures },
             style = MaterialTheme.typography.bodySmall,
-            color = BroadcastTextPrimary,
+            color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
             modifier = Modifier.testTag("startup_update_release_notes"),
           )
         }
@@ -789,33 +904,42 @@ private fun StartupUpdateDialogButton(
   isAmber: Boolean = false,
   iconVector: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
   val containerColor =
     when {
+      isRichTheme && isFocused && !isPrimary && !isAmber -> tokens.cardFocused
+      isRichTheme && isFocused && isPrimary -> tokens.accentPrimary
       isFocused && isPrimary -> BroadcastEmerald
       isFocused && isAmber -> BroadcastAmber
       isFocused -> Color.White
+      isRichTheme && isPrimary -> tokens.cardSelected
       isPrimary -> Color(0xFF102A22)
       isAmber -> Color(0xFF2A1F0D)
+      isRichTheme -> tokens.cardElevated
       else -> BroadcastSurfaceElevated
     }
   val borderColor =
     when {
       isFocused -> Color.White
+      isRichTheme && isPrimary -> tokens.accentPrimary
       isPrimary -> BroadcastEmerald
       isAmber -> BroadcastAmber
+      isRichTheme -> tokens.borderDefault
       else -> BroadcastBorder
     }
   val contentColor =
     when {
-      isFocused && !isPrimary && !isAmber -> Color(0xFF090A0D)
-      isFocused && (isPrimary || isAmber) -> Color(0xFF090A0D)
+      isRichTheme && isFocused -> tokens.cardFocusedInk
+      isFocused -> Color(0xFF090A0D)
+      isRichTheme -> tokens.textPrimary
       else -> Color.White
     }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(12.dp),
+    shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(12.dp),
     color = containerColor,
     border = BorderStroke(if (isFocused) 2.dp else 1.5.dp, borderColor),
     modifier =
@@ -881,6 +1005,8 @@ private fun DialogHeader(
   onClose: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var closeFocused by remember { mutableStateOf(false) }
 
   Row(
@@ -895,22 +1021,32 @@ private fun DialogHeader(
       Icon(
         painter = iconPainter,
         contentDescription = null,
-        tint = Color.White,
+        tint = if (isRichTheme) tokens.accentPrimary else Color.White,
         modifier = Modifier.size(22.dp),
       )
       Text(
         text = title,
         style = MaterialTheme.typography.titleLarge,
-        color = BroadcastTextPrimary,
+        color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
         fontWeight = FontWeight.Bold,
       )
     }
 
     Surface(
       onClick = onClose,
-      shape = RoundedCornerShape(10.dp),
-      color = if (closeFocused) Color.White else BroadcastSurfaceElevated,
-      border = BorderStroke(1.5.dp, if (closeFocused) Color.White else BroadcastBorder),
+      shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+      color =
+        when {
+          isRichTheme && closeFocused -> tokens.cardFocused
+          isRichTheme -> tokens.cardElevated
+          closeFocused -> Color.White
+          else -> BroadcastSurfaceElevated
+        },
+      border =
+        BorderStroke(
+          1.5.dp,
+          if (closeFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+        ),
       modifier =
         Modifier
           .minimumInteractiveComponentSize()
@@ -923,7 +1059,13 @@ private fun DialogHeader(
         Icon(
           imageVector = Icons.Rounded.Close,
           contentDescription = strings.actionClose,
-          tint = if (closeFocused) Color(0xFF090A0D) else BroadcastTextPrimary,
+          tint =
+            when {
+              isRichTheme && closeFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.textPrimary
+              closeFocused -> Color(0xFF090A0D)
+              else -> BroadcastTextPrimary
+            },
           modifier = Modifier.size(20.dp),
         )
       }
@@ -938,13 +1080,18 @@ private fun OptionRow(
   focusRequester: FocusRequester?,
   onClick: () -> Unit,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
 
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(12.dp),
+    shape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(12.dp),
     color =
       when {
+        isRichTheme && isFocused -> tokens.cardFocused
+        isRichTheme && isSelected -> tokens.cardSelected
+        isRichTheme -> tokens.cardSurface
         isFocused -> Color.White
         isSelected -> BroadcastCardFocused
         else -> BroadcastSurfaceElevated
@@ -952,7 +1099,14 @@ private fun OptionRow(
     border =
       BorderStroke(
         width = if (isFocused || isSelected) 1.5.dp else 1.dp,
-        color = if (isFocused) Color.White else if (isSelected) Color.White.copy(alpha = 0.65f) else BroadcastBorder,
+        color =
+          when {
+            isFocused -> Color.White
+            isRichTheme && isSelected -> tokens.accentPrimary
+            isRichTheme -> tokens.borderDefault
+            isSelected -> Color.White.copy(alpha = 0.65f)
+            else -> BroadcastBorder
+          },
       ),
     modifier =
       Modifier
@@ -969,7 +1123,13 @@ private fun OptionRow(
       Text(
         text = label,
         style = MaterialTheme.typography.bodyLarge,
-        color = if (isFocused) Color(0xFF090A0D) else BroadcastTextPrimary,
+        color =
+          when {
+            isRichTheme && isFocused -> tokens.cardFocusedInk
+            isRichTheme -> tokens.textPrimary
+            isFocused -> Color(0xFF090A0D)
+            else -> BroadcastTextPrimary
+          },
         fontWeight = if (isFocused || isSelected) FontWeight.Bold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -979,7 +1139,13 @@ private fun OptionRow(
         Icon(
           imageVector = Icons.Rounded.CheckCircle,
           contentDescription = null,
-          tint = if (isFocused) Color(0xFF090A0D) else BroadcastEmerald,
+          tint =
+            when {
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.accentPrimary
+              isFocused -> Color(0xFF090A0D)
+              else -> BroadcastEmerald
+            },
           modifier = Modifier.size(20.dp),
         )
       }
@@ -993,12 +1159,24 @@ private fun DialogActionCloseButton(
   onClick: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(12.dp),
-    color = if (isFocused) Color.White else BroadcastSurfaceElevated,
-    border = BorderStroke(1.5.dp, if (isFocused) Color.White else BroadcastBorder),
+    shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(12.dp),
+    color =
+      when {
+        isRichTheme && isFocused -> tokens.cardFocused
+        isRichTheme -> tokens.cardElevated
+        isFocused -> Color.White
+        else -> BroadcastSurfaceElevated
+      },
+    border =
+      BorderStroke(
+        1.5.dp,
+        if (isFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+      ),
     modifier =
       Modifier
         .fillMaxWidth()
@@ -1011,7 +1189,13 @@ private fun DialogActionCloseButton(
       Text(
         text = strings.actionClose,
         style = MaterialTheme.typography.labelMedium,
-        color = if (isFocused) Color(0xFF090A0D) else Color.White,
+        color =
+          when {
+            isRichTheme && isFocused -> tokens.cardFocusedInk
+            isRichTheme -> tokens.textPrimary
+            isFocused -> Color(0xFF090A0D)
+            else -> Color.White
+          },
         fontWeight = FontWeight.Bold,
       )
     }
@@ -1022,8 +1206,10 @@ private fun DialogActionCloseButton(
 private fun InfoKeyValue(
   label: String,
   value: String,
-  valueColor: Color = BroadcastTextPrimary,
+  valueColor: Color? = null,
 ) {
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1032,13 +1218,13 @@ private fun InfoKeyValue(
     Text(
       text = label,
       style = MaterialTheme.typography.bodyMedium,
-      color = BroadcastTextSecondary,
+      color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
       modifier = Modifier.padding(end = 12.dp),
     )
     Text(
       text = value,
       style = MaterialTheme.typography.bodyMedium,
-      color = valueColor,
+      color = valueColor ?: if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
       fontWeight = FontWeight.SemiBold,
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,

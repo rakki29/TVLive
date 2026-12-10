@@ -58,6 +58,7 @@ object AppConstants {
   const val KEY_RECEIVER_EPG_COLOR_ARGB = "receiver_epg_color_argb"
   const val KEY_RECEIVER_HIGHLIGHT_SIZE_SP = "receiver_highlight_size_sp"
   const val KEY_RECEIVER_HIGHLIGHT_COLOR_ARGB = "receiver_highlight_color_argb"
+  const val KEY_CUSTOM_THEME_STYLES_JSON = "custom_theme_styles_json"
 
   const val STREAM_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

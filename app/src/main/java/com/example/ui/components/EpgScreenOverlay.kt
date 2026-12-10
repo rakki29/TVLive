@@ -100,6 +100,7 @@ import com.example.ui.theme.BroadcastSurfaceElevated
 import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.util.UiSoundEffects
 import kotlinx.coroutines.delay
 
@@ -133,6 +134,8 @@ fun EpgScreenOverlay(
 
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var inspectedIndex by remember(activeChannelIndex) {
     mutableIntStateOf(activeChannelIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0)))
   }
@@ -177,7 +180,7 @@ fun EpgScreenOverlay(
     modifier =
       modifier
         .fillMaxSize()
-        .background(BroadcastBackground.copy(alpha = 0.96f))
+        .background(if (isRichTheme) tokens.backdropOverlayColor else BroadcastBackground.copy(alpha = 0.96f))
         .windowInsetsPadding(WindowInsets.safeDrawing)
         .padding(16.dp)
         .testTag("epg_screen"),
@@ -191,134 +194,197 @@ fun EpgScreenOverlay(
           .focusProperties { canFocus = selectedProgram == null },
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      val headerShape = if (isRichTheme) tokens.cardShape else RoundedCornerShape(16.dp)
       // Top EPG Header: Selected Channel + Timezone Toggle (Morocco / GMT) + Close
-      Row(
+      Column(
         modifier =
           Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(BroadcastSurfaceGlass)
-            .border(1.dp, BroadcastBorder, RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .clip(headerShape)
+            .then(
+              if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+              else Modifier.background(BroadcastSurfaceGlass)
+            )
+            .border(1.dp, if (isRichTheme) tokens.borderSelected else BroadcastBorder, headerShape),
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          modifier = Modifier.weight(1f),
-        ) {
-          if (inspectedChannel != null) {
-            ChannelLogoBadge(
-              logoUrl = inspectedChannel.logoUrl,
-              channelName = inspectedChannel.displayName(language),
-              size = 48.dp,
-              isCircular = false,
-              isHighlighted = true,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = "${inspectedChannel.number.toString().padStart(2, '0')} • ${inspectedChannel.displayName(language)}",
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              val tsSuffix =
-                if (inspectedWindowMs >= AppConstants.MIN_TIMESHIFT_WINDOW_MS) {
-                  " • ${strings.timeshiftDynamicBadge(MubasherPlayerManager.formatTimeshiftDurationLabel(inspectedWindowMs, language))}"
-                } else {
-                  ""
-                }
-              Text(
-                text = "${strings.epgTitle} • 24h$tsSuffix",
-                style = MaterialTheme.typography.labelMedium,
-                color = BroadcastTextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          } else {
-            Text(
-              text = strings.epgTitle,
-              style = MaterialTheme.typography.titleLarge,
-              color = Color.White,
-              fontWeight = FontWeight.Bold,
-            )
-          }
+        if (isRichTheme && tokens.showAccentHairline) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(tokens.accentHairlineBrush),
+          )
         }
-
         Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          val nextMode =
-            if (epgTimeZoneMode == EpgTimeZoneMode.MOROCCO) EpgTimeZoneMode.GMT
-            else EpgTimeZoneMode.MOROCCO
-          val tzLabel =
-            if (epgTimeZoneMode == EpgTimeZoneMode.MOROCCO) strings.epgTimeZoneMorocco
-            else strings.epgTimeZoneGmt
-          var tzFocused by remember { mutableStateOf(false) }
-          Surface(
-            onClick = { onToggleTimeZone(nextMode) },
-            shape = RoundedCornerShape(10.dp),
-            color = if (tzFocused) Color.White else BroadcastSurfaceElevated,
-            border = BorderStroke(1.5.dp, if (tzFocused) Color.White else BroadcastBorder),
-            modifier =
-              Modifier
-                .minimumInteractiveComponentSize()
-                .onFocusChanged { tzFocused = it.isFocused }
-                .testTag("epg_timezone_toggle"),
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f),
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-              Icon(
-                painter = painterResource(R.drawable.ic_schedule),
-                contentDescription = strings.epgTimeZoneLabel,
-                tint = if (tzFocused) Color(0xFF090A0D) else BroadcastOrange,
-                modifier = Modifier.size(16.dp),
+            if (inspectedChannel != null) {
+              ChannelLogoBadge(
+                logoUrl = inspectedChannel.logoUrl,
+                channelName = inspectedChannel.displayName(language),
+                size = 48.dp,
+                cornerRadius = if (isRichTheme) tokens.logoCornerRadius else 14.dp,
+                shapeOverride = if (isRichTheme) tokens.logoShape else null,
+                isCircular = false,
+                isHighlighted = true,
+                borderColorOverride = if (isRichTheme) tokens.accentPrimary else null,
+                transparentBackground = if (isRichTheme) tokens.logoTransparentBg else false,
               )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "${inspectedChannel.number.toString().padStart(2, '0')} • ${inspectedChannel.displayName(language)}",
+                  style = MaterialTheme.typography.titleLarge,
+                  color = if (isRichTheme) tokens.textPrimary else Color.White,
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                val tsSuffix =
+                  if (inspectedWindowMs >= AppConstants.MIN_TIMESHIFT_WINDOW_MS) {
+                    " • ${strings.timeshiftDynamicBadge(MubasherPlayerManager.formatTimeshiftDurationLabel(inspectedWindowMs, language))}"
+                  } else {
+                    ""
+                  }
+                Text(
+                  text = "${strings.epgTitle} • 24h$tsSuffix",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = if (isRichTheme) tokens.accentPrimary else BroadcastTextSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            } else {
               Text(
-                text = tzLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (tzFocused) Color(0xFF090A0D) else Color.White,
+                text = strings.epgTitle,
+                style = MaterialTheme.typography.titleLarge,
+                color = if (isRichTheme) tokens.textPrimary else Color.White,
                 fontWeight = FontWeight.Bold,
               )
             }
           }
 
-          var closeFocused by remember { mutableStateOf(false) }
-          Surface(
-            onClick = onClose,
-            shape = RoundedCornerShape(10.dp),
-            color = if (closeFocused) Color.White else BroadcastSurfaceElevated,
-            border = BorderStroke(1.5.dp, if (closeFocused) Color.White else BroadcastBorder),
-            modifier =
-              Modifier
-                .minimumInteractiveComponentSize()
-                .onFocusChanged { closeFocused = it.isFocused }
-                .testTag("epg_close_button"),
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            val nextMode =
+              if (epgTimeZoneMode == EpgTimeZoneMode.MOROCCO) EpgTimeZoneMode.GMT
+              else EpgTimeZoneMode.MOROCCO
+            val tzLabel =
+              if (epgTimeZoneMode == EpgTimeZoneMode.MOROCCO) strings.epgTimeZoneMorocco
+              else strings.epgTimeZoneGmt
+            var tzFocused by remember { mutableStateOf(false) }
+            Surface(
+              onClick = { onToggleTimeZone(nextMode) },
+              shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+              color =
+                when {
+                  isRichTheme && tzFocused -> tokens.cardFocused
+                  isRichTheme -> tokens.cardElevated
+                  tzFocused -> Color.White
+                  else -> BroadcastSurfaceElevated
+                },
+              border =
+                BorderStroke(
+                  1.5.dp,
+                  if (tzFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+                ),
+              modifier =
+                Modifier
+                  .minimumInteractiveComponentSize()
+                  .onFocusChanged { tzFocused = it.isFocused }
+                  .testTag("epg_timezone_toggle"),
             ) {
-              Icon(
-                Icons.Rounded.Close,
-                contentDescription = strings.actionClose,
-                tint = if (closeFocused) Color(0xFF090A0D) else Color.White,
-                modifier = Modifier.size(18.dp),
-              )
-              Text(
-                text = strings.actionClose,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (closeFocused) Color(0xFF090A0D) else Color.White,
-              )
+              val tzInk =
+                when {
+                  isRichTheme && tzFocused -> tokens.cardFocusedInk
+                  isRichTheme -> tokens.textPrimary
+                  tzFocused -> Color(0xFF090A0D)
+                  else -> Color.White
+                }
+              Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+              ) {
+                Icon(
+                  painter = painterResource(R.drawable.ic_schedule),
+                  contentDescription = strings.epgTimeZoneLabel,
+                  tint =
+                    when {
+                      isRichTheme && tzFocused -> tokens.cardFocusedInk
+                      isRichTheme -> tokens.accentPrimary
+                      tzFocused -> Color(0xFF090A0D)
+                      else -> BroadcastOrange
+                    },
+                  modifier = Modifier.size(16.dp),
+                )
+                Text(
+                  text = tzLabel,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = tzInk,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+            }
+
+            var closeFocused by remember { mutableStateOf(false) }
+            Surface(
+              onClick = onClose,
+              shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+              color =
+                when {
+                  isRichTheme && closeFocused -> tokens.cardFocused
+                  isRichTheme -> tokens.cardElevated
+                  closeFocused -> Color.White
+                  else -> BroadcastSurfaceElevated
+                },
+              border =
+                BorderStroke(
+                  1.5.dp,
+                  if (closeFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+                ),
+              modifier =
+                Modifier
+                  .minimumInteractiveComponentSize()
+                  .onFocusChanged { closeFocused = it.isFocused }
+                  .testTag("epg_close_button"),
+            ) {
+              val closeInk =
+                when {
+                  isRichTheme && closeFocused -> tokens.cardFocusedInk
+                  isRichTheme -> tokens.textPrimary
+                  closeFocused -> Color(0xFF090A0D)
+                  else -> Color.White
+                }
+              Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Icon(
+                  Icons.Rounded.Close,
+                  contentDescription = strings.actionClose,
+                  tint = closeInk,
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(
+                  text = strings.actionClose,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = closeInk,
+                )
+              }
             }
           }
         }
@@ -466,13 +532,19 @@ private fun EpgChannelColumn(
 ) {
   val language = LocalAppLanguage.current
   val isRtl = language.layoutDirection == LayoutDirection.Rtl
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
+  val colShape = if (isRichTheme) tokens.cardShape else RoundedCornerShape(16.dp)
 
   Column(
     modifier =
       modifier
-        .clip(RoundedCornerShape(16.dp))
-        .background(BroadcastSurfaceGlass)
-        .border(1.dp, BroadcastBorder, RoundedCornerShape(16.dp))
+        .clip(colShape)
+        .then(
+          if (isRichTheme) Modifier.background(tokens.sidebarBrush)
+          else Modifier.background(BroadcastSurfaceGlass)
+        )
+        .border(1.dp, if (isRichTheme) tokens.borderSelected else BroadcastBorder, colShape)
         .padding(10.dp)
         .focusGroup(),
   ) {
@@ -487,6 +559,7 @@ private fun EpgChannelColumn(
         itemsIndexed(channels, key = { _, ch -> ch.id }) { idx, channel ->
           val isInspected = idx == inspectedIndex
           var isFocused by remember { mutableStateOf(false) }
+          val rowShape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(12.dp)
 
           Row(
             modifier =
@@ -515,9 +588,12 @@ private fun EpgChannelColumn(
                   }
                 }
                 .focusable()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(rowShape)
                 .background(
                   when {
+                    isRichTheme && isFocused -> tokens.cardFocused
+                    isRichTheme && isInspected -> tokens.cardSelected
+                    isRichTheme -> tokens.cardSurface
                     isFocused -> BroadcastCardFocused
                     isInspected -> Color.White.copy(alpha = 0.12f)
                     else -> BroadcastSurfaceElevated
@@ -525,8 +601,15 @@ private fun EpgChannelColumn(
                 )
                 .border(
                   width = if (isFocused) 2.dp else 1.dp,
-                  color = if (isFocused) Color.White else if (isInspected) Color.White.copy(alpha = 0.65f) else BroadcastBorder,
-                  shape = RoundedCornerShape(12.dp),
+                  color =
+                    when {
+                      isFocused -> Color.White
+                      isRichTheme && isInspected -> tokens.borderSelected
+                      isRichTheme -> tokens.borderDefault
+                      isInspected -> Color.White.copy(alpha = 0.65f)
+                      else -> BroadcastBorder
+                    },
+                  shape = rowShape,
                 )
                 .clickable {
                   if (isInspected) onSelectWatch(idx) else onInspect(idx)
@@ -536,17 +619,34 @@ private fun EpgChannelColumn(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            ChannelLogoBadge(
-              logoUrl = channel.logoUrl,
-              channelName = channel.displayName(language),
-              size = 38.dp,
-              isCircular = true,
-              isHighlighted = isFocused || isInspected,
-            )
+            if (isRichTheme) {
+              ChannelLogoBadge(
+                logoUrl = channel.logoUrl,
+                channelName = channel.displayName(language),
+                size = 38.dp,
+                cornerRadius = tokens.logoCornerRadius,
+                shapeOverride = tokens.logoShape,
+                isCircular = false,
+                isHighlighted = isFocused || isInspected,
+                borderColorOverride = if (isFocused) tokens.cardFocusedInk else tokens.borderDefault,
+                transparentBackground = tokens.logoTransparentBg,
+              )
+            } else {
+              ChannelLogoBadge(
+                logoUrl = channel.logoUrl,
+                channelName = channel.displayName(language),
+                size = 38.dp,
+                isCircular = true,
+                isHighlighted = isFocused || isInspected,
+              )
+            }
             Text(
               text = "${channel.number.toString().padStart(2, '0')}  ${channel.displayName(language)}",
               style = MaterialTheme.typography.titleMedium,
-              color = Color.White,
+              color =
+                if (isRichTheme && isFocused) tokens.cardFocusedInk
+                else if (isRichTheme) tokens.textPrimary
+                else Color.White,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
@@ -579,6 +679,8 @@ private fun EpgSchedulePane(
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val isRtl = language.layoutDirection == LayoutDirection.Rtl
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val nowMillis = System.currentTimeMillis()
   val scheduleListState = rememberLazyListState()
   val scheduleAnchorFocusRequester = remember { FocusRequester() }
@@ -601,12 +703,16 @@ private fun EpgSchedulePane(
     }
   }
 
+  val paneShape = if (isRichTheme) tokens.cardShape else RoundedCornerShape(16.dp)
   Column(
     modifier =
       modifier
-        .clip(RoundedCornerShape(16.dp))
-        .background(BroadcastSurfaceGlass)
-        .border(1.dp, BroadcastBorder, RoundedCornerShape(16.dp))
+        .clip(paneShape)
+        .then(
+          if (isRichTheme) Modifier.background(tokens.sidebarBrush)
+          else Modifier.background(BroadcastSurfaceGlass)
+        )
+        .border(1.dp, if (isRichTheme) tokens.borderSelected else BroadcastBorder, paneShape)
         .padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
@@ -621,7 +727,7 @@ private fun EpgSchedulePane(
           Text(
             text = channel.displayName(language),
             style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
+            color = if (isRichTheme) tokens.textPrimary else Color.White,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -636,16 +742,26 @@ private fun EpgSchedulePane(
           Text(
             text = paneSub,
             style = MaterialTheme.typography.labelMedium,
-            color = BroadcastTextSecondary,
+            color = if (isRichTheme) tokens.accentPrimary else BroadcastTextSecondary,
           )
         }
 
         var watchFocused by remember { mutableStateOf(false) }
         Surface(
           onClick = onWatch,
-          shape = RoundedCornerShape(12.dp),
-          color = if (watchFocused) Color.White else BroadcastCardFocused,
-          border = BorderStroke(if (watchFocused) 2.dp else 1.dp, Color.White),
+          shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(12.dp),
+          color =
+            when {
+              isRichTheme && watchFocused -> tokens.cardFocused
+              isRichTheme -> tokens.cardSelected
+              watchFocused -> Color.White
+              else -> BroadcastCardFocused
+            },
+          border =
+            BorderStroke(
+              if (watchFocused) 2.dp else 1.dp,
+              if (isRichTheme && !watchFocused) tokens.accentPrimary else Color.White,
+            ),
           modifier =
             Modifier
               .minimumInteractiveComponentSize()
@@ -657,6 +773,13 @@ private fun EpgSchedulePane(
               .onFocusChanged { watchFocused = it.isFocused }
               .testTag("epg_watch_button"),
         ) {
+          val watchInk =
+            when {
+              isRichTheme && watchFocused -> tokens.cardFocusedInk
+              isRichTheme -> tokens.textPrimary
+              watchFocused -> Color(0xFF090A0D)
+              else -> Color.White
+            }
           Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -665,13 +788,13 @@ private fun EpgSchedulePane(
             Icon(
               Icons.Rounded.PlayArrow,
               contentDescription = null,
-              tint = if (watchFocused) Color(0xFF090A0D) else Color.White,
+              tint = watchInk,
               modifier = Modifier.size(18.dp),
             )
             Text(
               text = strings.epgTuneButton,
               style = MaterialTheme.typography.labelMedium,
-              color = if (watchFocused) Color(0xFF090A0D) else Color.White,
+              color = watchInk,
               fontWeight = FontWeight.Bold,
             )
           }
@@ -763,8 +886,11 @@ private fun EpgTimelineCard(
   onSelect: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   var isFocused by remember { mutableStateOf(false) }
   val timeRange = EpgTimeFormatter.formatTimeRange(program.startMillis, program.endMillis, epgTimeZoneMode)
+  val cardShape = if (isRichTheme) tokens.rowShape else RoundedCornerShape(12.dp)
 
   Column(
     modifier =
@@ -791,9 +917,12 @@ private fun EpgTimelineCard(
           }
         }
         .focusable()
-        .clip(RoundedCornerShape(12.dp))
+        .clip(cardShape)
         .background(
           when {
+            isRichTheme && isFocused -> tokens.cardFocused
+            isRichTheme && isNow -> tokens.cardSelected
+            isRichTheme -> tokens.cardSurface
             isFocused -> BroadcastCardFocused
             isNow -> Color.White.copy(alpha = 0.12f)
             else -> BroadcastSurface
@@ -805,16 +934,27 @@ private fun EpgTimelineCard(
             when {
               isFocused -> Color.White
               isRecorded -> BroadcastEmerald.copy(alpha = 0.8f)
-              isScheduled || isDaily -> BroadcastAmber.copy(alpha = 0.8f)
-              isNow -> Color.White.copy(alpha = 0.7f)
+              isScheduled || isDaily -> if (isRichTheme) tokens.timeshiftColor.copy(alpha = 0.85f) else BroadcastAmber.copy(alpha = 0.8f)
+              isNow -> if (isRichTheme) tokens.accentPrimary else Color.White.copy(alpha = 0.7f)
+              isRichTheme -> tokens.borderDefault
               else -> BroadcastBorder
             },
-          shape = RoundedCornerShape(12.dp),
+          shape = cardShape,
         )
         .clickable(onClick = onSelect)
         .padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
+    val primaryInk =
+      if (isRichTheme && isFocused) tokens.cardFocusedInk
+      else if (isRichTheme) tokens.textPrimary
+      else BroadcastTextPrimary
+    val secondaryInk =
+      if (isRichTheme && isFocused) tokens.cardFocusedInk.copy(alpha = 0.82f)
+      else if (isRichTheme) tokens.textSecondary
+      else if (isFocused) Color.White.copy(alpha = 0.85f)
+      else BroadcastTextSecondary
+
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -823,50 +963,69 @@ private fun EpgTimelineCard(
       if (isNow || isNext) {
         EpgBadgePill(
           text = if (isNow) strings.nowLabel else strings.nextLabel,
-          bgColor = if (isNow) BroadcastLiveDot else BroadcastSurfaceElevated,
+          bgColor =
+            when {
+              isNow && isRichTheme -> tokens.liveDotColor
+              isNow -> BroadcastLiveDot
+              isRichTheme -> tokens.cardElevated
+              else -> BroadcastSurfaceElevated
+            },
           textColor = Color.White,
         )
       }
       if (isTimeshiftAvailable) {
+        val tsColor = if (isRichTheme) tokens.timeshiftColor else BroadcastAmber
         EpgBadgePill(
           text = strings.epgTimeshiftBadge,
-          bgColor = BroadcastAmber.copy(alpha = 0.22f),
-          textColor = BroadcastAmber,
+          bgColor = if (isRichTheme && isFocused) tokens.cardFocusedInk.copy(alpha = 0.18f) else tsColor.copy(alpha = 0.22f),
+          textColor = if (isRichTheme && isFocused) tokens.cardFocusedInk else tsColor,
         )
       }
       if (isRecorded) {
         EpgBadgePill(
           text = strings.epgRecordedBadge,
           bgColor = BroadcastEmerald.copy(alpha = 0.22f),
-          textColor = BroadcastEmerald,
+          textColor = if (isRichTheme && isFocused) tokens.cardFocusedInk else BroadcastEmerald,
         )
       }
       if (isScheduled) {
         EpgBadgePill(
           text = strings.epgScheduledBadge,
           bgColor = BroadcastAmber.copy(alpha = 0.22f),
-          textColor = BroadcastAmber,
+          textColor = if (isRichTheme && isFocused) tokens.cardFocusedInk else BroadcastAmber,
         )
       }
       if (isDaily) {
         EpgBadgePill(
           text = strings.epgDailyBadge,
           bgColor = BroadcastOrange.copy(alpha = 0.18f),
-          textColor = BroadcastOrange,
+          textColor = if (isRichTheme && isFocused) tokens.cardFocusedInk else BroadcastOrange,
         )
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
           painter = painterResource(R.drawable.ic_schedule),
           contentDescription = null,
-          tint = if (isFocused) Color.White else BroadcastTextSecondary,
+          tint =
+            when {
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme && isNow -> tokens.accentPrimary
+              isFocused -> Color.White
+              else -> secondaryInk
+            },
           modifier = Modifier.size(14.dp),
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
           text = timeRange,
           style = MaterialTheme.typography.labelSmall,
-          color = if (isFocused || isNow) Color.White else BroadcastTextSecondary,
+          color =
+            when {
+              isRichTheme && isFocused -> tokens.cardFocusedInk
+              isRichTheme && isNow -> tokens.accentPrimary
+              isFocused || isNow -> Color.White
+              else -> secondaryInk
+            },
         )
       }
     }
@@ -874,7 +1033,7 @@ private fun EpgTimelineCard(
     Text(
       text = program.title,
       style = MaterialTheme.typography.titleMedium,
-      color = BroadcastTextPrimary,
+      color = primaryInk,
       fontWeight = if (isFocused || isNow) FontWeight.Bold else FontWeight.SemiBold,
     )
 
@@ -886,7 +1045,10 @@ private fun EpgTimelineCard(
       Text(
         text = subLine,
         style = MaterialTheme.typography.labelSmall,
-        color = BroadcastOrange,
+        color =
+          if (isRichTheme && isFocused) tokens.cardFocusedInk
+          else if (isRichTheme) tokens.accentSecondary
+          else BroadcastOrange,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -896,19 +1058,43 @@ private fun EpgTimelineCard(
       Text(
         text = program.description,
         style = MaterialTheme.typography.bodySmall,
-        color = if (isFocused) Color.White.copy(alpha = 0.85f) else BroadcastTextSecondary,
+        color = secondaryInk,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
     }
 
     if (isNow) {
-      LinearProgressIndicator(
-        progress = { program.progressFraction(nowMillis).coerceIn(0.04f, 1f) },
-        modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)),
-        color = Color.White,
-        trackColor = BroadcastBorder,
-      )
+      if (isRichTheme) {
+        val fraction = program.progressFraction(nowMillis).coerceIn(0.04f, 1f)
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(4.dp)
+              .clip(RoundedCornerShape(50))
+              .background(if (isFocused) tokens.cardFocusedInk.copy(alpha = 0.25f) else tokens.progressTrackColor),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(fraction)
+                .clip(RoundedCornerShape(50))
+                .then(
+                  if (isFocused) Modifier.background(tokens.cardFocusedInk)
+                  else Modifier.background(tokens.progressFillBrush)
+                ),
+          )
+        }
+      } else {
+        LinearProgressIndicator(
+          progress = { program.progressFraction(nowMillis).coerceIn(0.04f, 1f) },
+          modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)),
+          color = Color.White,
+          trackColor = BroadcastBorder,
+        )
+      }
     }
   }
 }
@@ -954,6 +1140,8 @@ private fun EpgProgramDetailsDialog(
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val tokens = LocalAppThemeTokens.current
+  val isRichTheme = tokens.isRichCustomTheme
   val closeRequester = remember { FocusRequester() }
   val timeshiftRequester = remember { FocusRequester() }
   val watchRequester = remember { FocusRequester() }
@@ -997,6 +1185,7 @@ private fun EpgProgramDetailsDialog(
   val formattedTime =
     "${EpgTimeFormatter.formatDateTime(program.startMillis, epgTimeZoneMode)} – ${EpgTimeFormatter.formatTime(program.endMillis, epgTimeZoneMode)} ($tzLabel)"
 
+  val dialogShape = if (isRichTheme) tokens.dialogShape else RoundedCornerShape(20.dp)
   Box(
     modifier =
       Modifier
@@ -1015,9 +1204,16 @@ private fun EpgProgramDetailsDialog(
         Modifier
           .fillMaxWidth()
           .widthIn(max = 560.dp)
-          .clip(RoundedCornerShape(20.dp))
-          .background(BroadcastSurface)
-          .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+          .clip(dialogShape)
+          .then(
+            if (isRichTheme) Modifier.background(tokens.infoBarBrush)
+            else Modifier.background(BroadcastSurface)
+          )
+          .border(
+            1.5.dp,
+            if (isRichTheme) tokens.borderSelected else Color.White.copy(alpha = 0.55f),
+            dialogShape,
+          )
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -1028,6 +1224,16 @@ private fun EpgProgramDetailsDialog(
           .testTag("epg_program_details_dialog"),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+      if (isRichTheme && tokens.showAccentHairline) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(2.dp)
+              .clip(RoundedCornerShape(50))
+              .background(tokens.accentHairlineBrush),
+        )
+      }
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1042,29 +1248,43 @@ private fun EpgProgramDetailsDialog(
             logoUrl = channel.logoUrl,
             channelName = channel.displayName(language),
             size = 44.dp,
-            isCircular = true,
+            cornerRadius = if (isRichTheme) tokens.logoCornerRadius else 14.dp,
+            shapeOverride = if (isRichTheme) tokens.logoShape else null,
+            isCircular = !isRichTheme,
             isHighlighted = true,
+            borderColorOverride = if (isRichTheme) tokens.accentPrimary else null,
+            transparentBackground = if (isRichTheme) tokens.logoTransparentBg else false,
           )
           Column {
             Text(
               text = channel.displayName(language),
               style = MaterialTheme.typography.titleMedium,
-              color = BroadcastTextPrimary,
+              color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
               fontWeight = FontWeight.Bold,
             )
             Text(
               text = strings.epgDetailsTitle,
               style = MaterialTheme.typography.labelSmall,
-              color = BroadcastTextSecondary,
+              color = if (isRichTheme) tokens.accentPrimary else BroadcastTextSecondary,
             )
           }
         }
         var closeFocused by remember { mutableStateOf(false) }
         Surface(
           onClick = onDismiss,
-          shape = RoundedCornerShape(10.dp),
-          color = if (closeFocused) Color.White else BroadcastSurfaceElevated,
-          border = BorderStroke(1.5.dp, if (closeFocused) Color.White else BroadcastBorder),
+          shape = if (isRichTheme) tokens.pillShape else RoundedCornerShape(10.dp),
+          color =
+            when {
+              isRichTheme && closeFocused -> tokens.cardFocused
+              isRichTheme -> tokens.cardElevated
+              closeFocused -> Color.White
+              else -> BroadcastSurfaceElevated
+            },
+          border =
+            BorderStroke(
+              1.5.dp,
+              if (closeFocused) Color.White else if (isRichTheme) tokens.borderDefault else BroadcastBorder,
+            ),
           modifier =
             Modifier
               .minimumInteractiveComponentSize()
@@ -1099,19 +1319,25 @@ private fun EpgProgramDetailsDialog(
             Icon(
               Icons.Rounded.Close,
               contentDescription = strings.actionClose,
-              tint = if (closeFocused) Color(0xFF090A0D) else Color.White,
+              tint =
+                when {
+                  isRichTheme && closeFocused -> tokens.cardFocusedInk
+                  isRichTheme -> tokens.textPrimary
+                  closeFocused -> Color(0xFF090A0D)
+                  else -> Color.White
+                },
               modifier = Modifier.size(18.dp),
             )
           }
         }
       }
 
-      HorizontalDivider(color = BroadcastBorder)
+      HorizontalDivider(color = if (isRichTheme) tokens.borderDefault else BroadcastBorder)
 
       Text(
         text = program.title,
         style = MaterialTheme.typography.headlineSmall,
-        color = Color.White,
+        color = if (isRichTheme) tokens.textPrimary else Color.White,
         fontWeight = FontWeight.Bold,
       )
 
@@ -1119,7 +1345,7 @@ private fun EpgProgramDetailsDialog(
         Text(
           text = program.subtitle,
           style = MaterialTheme.typography.titleSmall,
-          color = BroadcastOrange,
+          color = if (isRichTheme) tokens.accentSecondary else BroadcastOrange,
           fontWeight = FontWeight.SemiBold,
         )
       }
@@ -1127,7 +1353,7 @@ private fun EpgProgramDetailsDialog(
       Text(
         text = formattedTime,
         style = MaterialTheme.typography.labelLarge,
-        color = BroadcastEmerald,
+        color = if (isRichTheme) tokens.accentPrimary else BroadcastEmerald,
       )
 
       if (program.category.isNotBlank() || program.episodeNum.isNotBlank()) {
@@ -1139,14 +1365,14 @@ private fun EpgProgramDetailsDialog(
             Text(
               text = "${strings.epgCategoryLabel}: ${program.category}",
               style = MaterialTheme.typography.labelMedium,
-              color = BroadcastTextSecondary,
+              color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
             )
           }
           if (program.episodeNum.isNotBlank()) {
             Text(
               text = "${strings.epgEpisodeLabel}: ${program.episodeNum}",
               style = MaterialTheme.typography.labelMedium,
-              color = BroadcastTextSecondary,
+              color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
             )
           }
         }
@@ -1156,17 +1382,17 @@ private fun EpgProgramDetailsDialog(
         Text(
           text = program.description,
           style = MaterialTheme.typography.bodyMedium,
-          color = BroadcastTextPrimary,
+          color = if (isRichTheme) tokens.textPrimary else BroadcastTextPrimary,
         )
       }
 
       Text(
         text = strings.epgPreRollHint,
         style = MaterialTheme.typography.labelSmall,
-        color = BroadcastTextSecondary,
+        color = if (isRichTheme) tokens.textSecondary else BroadcastTextSecondary,
       )
 
-      HorizontalDivider(color = BroadcastBorder)
+      HorizontalDivider(color = if (isRichTheme) tokens.borderDefault else BroadcastBorder)
 
       if (canPlayTimeshift) {
         SettingsTvActionButton(
