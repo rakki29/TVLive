@@ -133,6 +133,8 @@ import com.example.ui.theme.ReceiverHeaderArrowBg
 import com.example.ui.theme.ReceiverHeaderCenter
 import com.example.ui.theme.ReceiverHeaderEnd
 import com.example.ui.theme.ReceiverHeaderStart
+import com.example.ui.theme.ReceiverHighlightInk
+import com.example.ui.theme.ReceiverHighlightSubInk
 import com.example.ui.theme.ReceiverPanelBottom
 import com.example.ui.theme.ReceiverPanelLeft
 import com.example.ui.theme.ReceiverPanelMid
@@ -264,6 +266,7 @@ fun ChannelSidebarPanel(
           }
 
           // Clean Primary Vertical Channel List (1st DPAD_LEFT)
+          val isReceiverPanel = LocalAppThemeMode.current == AppThemeMode.RECEIVER
           CompositionLocalProvider(LocalLayoutDirection provides language.layoutDirection) {
             ChannelListColumn(
               displayedChannels = displayedChannels,
@@ -283,7 +286,11 @@ fun ChannelSidebarPanel(
               onSelectCategoryFromHeader = onSelectCategoryFromHeader,
               onOpenSettings = onOpenSettings,
               onUserInteraction = onUserInteraction,
-              modifier = Modifier.widthIn(min = 290.dp, max = 352.dp),
+              modifier =
+                Modifier.widthIn(
+                  min = if (isReceiverPanel) 320.dp else 290.dp,
+                  max = if (isReceiverPanel) 392.dp else 352.dp,
+                ),
             )
           }
         }
@@ -339,6 +346,10 @@ private fun ChannelListColumn(
 
   LaunchedEffect(state.selectedCategory, state.isPlaylistDrawerVisible) {
     timeshiftPickerChannel = null
+  }
+
+  LaunchedEffect(state.selectedCategory) {
+    focusedChannelIndex = null
   }
 
   LaunchedEffect(state.selectedCategory, displayedChannels.size) {
@@ -463,8 +474,8 @@ private fun ChannelListColumn(
             )
             .focusRequester(headerFocusRequester)
             .onFocusChanged { focusState ->
-              isHeaderFocused = focusState.isFocused
-              if (focusState.isFocused) {
+              isHeaderFocused = focusState.hasFocus
+              if (focusState.hasFocus) {
                 focusedChannelIndex = null
                 UiSoundEffects.playFocusTick(headerContext)
                 onUserInteraction()
@@ -506,7 +517,6 @@ private fun ChannelListColumn(
                 false
               }
             }
-            .focusable()
             .clickable { enterChannelListFromHeader() }
             .padding(horizontal = 6.dp, vertical = 6.dp)
             .testTag("receiver_category_header_banner"),
@@ -523,9 +533,10 @@ private fun ChannelListColumn(
                   .size(width = 30.dp, height = 26.dp)
                   .clip(RoundedCornerShape(5.dp))
                   .background(
-                    if (isHeaderFocused) Color.White.copy(alpha = 0.28f)
+                    if (isHeaderFocused) ReceiverHighlightInk.copy(alpha = 0.16f)
                     else Color(0x80273042)
                   )
+                  .focusProperties { canFocus = false }
                   .clickable { stepCategory(-1) }
                   .testTag("receiver_header_prev_btn"),
               contentAlignment = Alignment.Center,
@@ -533,14 +544,14 @@ private fun ChannelListColumn(
               Icon(
                 imageVector = Icons.Rounded.KeyboardArrowLeft,
                 contentDescription = strings.categoriesHeader,
-                tint = if (isHeaderFocused) Color.White else ReceiverHeaderArrowBg,
+                tint = if (isHeaderFocused) ReceiverHighlightInk else ReceiverHeaderArrowBg,
                 modifier = Modifier.size(20.dp),
               )
             }
             Text(
               text = headerTitle,
               style = MaterialTheme.typography.titleMedium,
-              color = Color.White,
+              color = if (isHeaderFocused) ReceiverHighlightInk else Color.White,
               fontWeight = FontWeight.ExtraBold,
               fontSize = 17.sp,
               maxLines = 1,
@@ -554,9 +565,10 @@ private fun ChannelListColumn(
                   .size(width = 30.dp, height = 26.dp)
                   .clip(RoundedCornerShape(5.dp))
                   .background(
-                    if (isHeaderFocused) Color.White.copy(alpha = 0.28f)
+                    if (isHeaderFocused) ReceiverHighlightInk.copy(alpha = 0.16f)
                     else Color(0x80273042)
                   )
+                  .focusProperties { canFocus = false }
                   .clickable { stepCategory(+1) }
                   .testTag("receiver_header_next_btn"),
               contentAlignment = Alignment.Center,
@@ -564,7 +576,7 @@ private fun ChannelListColumn(
               Icon(
                 imageVector = Icons.Rounded.KeyboardArrowRight,
                 contentDescription = strings.categoriesHeader,
-                tint = if (isHeaderFocused) Color.White else ReceiverHeaderArrowBg,
+                tint = if (isHeaderFocused) ReceiverHighlightInk else ReceiverHeaderArrowBg,
                 modifier = Modifier.size(22.dp),
               )
             }
@@ -690,7 +702,12 @@ private fun ChannelListColumn(
             Text(
               text = categoryLabel(category, strings),
               style = MaterialTheme.typography.labelSmall,
-              color = if (isSelected && !isReceiverTheme) Color(0xFF090A0D) else Color.White,
+              color =
+                when {
+                  isReceiverTheme && isSelected -> ReceiverHighlightInk
+                  isSelected && !isReceiverTheme -> Color(0xFF090A0D)
+                  else -> Color.White
+                },
               fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
               maxLines = 1,
               modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -732,7 +749,12 @@ private fun ChannelListColumn(
               Text(
                 text = categoryLabel(sub.categoryKey, strings),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (subSelected && !isReceiverTheme) Color(0xFF090A0D) else Color.White,
+                color =
+                  when {
+                    isReceiverTheme && subSelected -> ReceiverHighlightInk
+                    subSelected && !isReceiverTheme -> Color(0xFF090A0D)
+                    else -> Color.White
+                  },
                 fontWeight = if (subSelected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -785,7 +807,12 @@ private fun ChannelListColumn(
         displayedChannels.indexOfFirst { it.id == activeId }.takeIf { it >= 0 }
       }
     val hasActiveInList = activeChannelIndex != null
-    val effectiveElevatedIndex = focusedChannelIndex ?: activeChannelIndex
+    val effectiveElevatedIndex =
+      if (isReceiverTheme) {
+        if (isHeaderFocused) null else (focusedChannelIndex ?: activeChannelIndex)
+      } else {
+        focusedChannelIndex ?: activeChannelIndex
+      }
 
     if (displayedChannels.isEmpty()) {
       Column(
@@ -948,6 +975,7 @@ private fun ChannelListColumn(
               isSelected = isSelected,
               isPrecedingFocused = isPrecedingElevated,
               showSelectedAsElevated = focusedChannelIndex == null && !isHeaderFocused,
+              isReceiverElevatedOverride = isReceiverTheme && (effectiveElevatedIndex == index),
               hasTimeshift = hasTimeshift,
               timeshiftIconDesc = timeshiftDesc,
               focusRequester = if (isAnchor) activeChannelFocusRequester else null,
@@ -958,6 +986,9 @@ private fun ChannelListColumn(
               onWrapDownToFirst = wrapDownAction,
               onEnsureVisibleOnUp = ensureVisibleAction,
               onClick = {
+                if (isReceiverTheme) {
+                  focusedChannelIndex = index
+                }
                 onUserInteraction()
                 onSelectChannelId(channel.id)
               },
@@ -978,7 +1009,7 @@ private fun ChannelListColumn(
                 onUserInteraction()
               },
               onFocusLost = {
-                if (focusedChannelIndex == index) {
+                if (!isReceiverTheme && focusedChannelIndex == index) {
                   focusedChannelIndex = null
                 }
               },
@@ -1752,6 +1783,7 @@ private fun CleanNexTvChannelRow(
   isSelected: Boolean,
   isPrecedingFocused: Boolean = false,
   showSelectedAsElevated: Boolean = false,
+  isReceiverElevatedOverride: Boolean = false,
   hasTimeshift: Boolean,
   timeshiftIconDesc: String?,
   focusRequester: FocusRequester?,
@@ -1772,7 +1804,7 @@ private fun CleanNexTvChannelRow(
 ) {
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
   var isFocused by remember { mutableStateOf(false) }
-  val isReceiverElevated = isReceiverTheme && (isFocused || (showSelectedAsElevated && isSelected))
+  val isReceiverElevated = if (isReceiverTheme) isReceiverElevatedOverride else false
 
   val scale by animateFloatAsState(
     targetValue = if (isReceiverElevated) 1.036f else 1f,
@@ -1905,14 +1937,14 @@ private fun CleanNexTvChannelRow(
           scaleY = if (isReceiverElevated) 1.07f else 1f
           translationY = if (isReceiverElevated) -2.dp.toPx() else 0f
         }
-        .heightIn(min = if (isReceiverTheme) 54.dp else 66.dp)
+        .heightIn(min = if (isReceiverTheme) 58.dp else 66.dp)
         .minimumInteractiveComponentSize()
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .then(if (firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier)
         .then(if (lastFocusRequester != null) Modifier.focusRequester(lastFocusRequester) else Modifier)
         .then(if (extraFocusRequester != null) Modifier.focusRequester(extraFocusRequester) else Modifier)
         .onFocusChanged {
-          val gained = it.isFocused
+          val gained = if (isReceiverTheme) it.hasFocus else it.isFocused
           isFocused = gained
           if (gained) {
             onFocused()
@@ -1965,7 +1997,7 @@ private fun CleanNexTvChannelRow(
             false
           }
         }
-        .focusable()
+        .then(if (!isReceiverTheme) Modifier.focusable() else Modifier)
         .then(if (!isReceiverTheme) Modifier.clip(cornerShape) else Modifier)
         .then(rowBgModifier)
         .then(
@@ -1981,7 +2013,7 @@ private fun CleanNexTvChannelRow(
         )
         .testTag(testTag),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(if (isReceiverTheme) 7.dp else 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(if (isReceiverTheme) 8.dp else 10.dp),
   ) {
     if (isReceiverTheme) {
       Row(
@@ -1989,43 +2021,62 @@ private fun CleanNexTvChannelRow(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
       ) {
         Box(
-          modifier = Modifier.size(15.dp),
+          modifier = Modifier.size(16.dp),
           contentAlignment = Alignment.Center,
         ) {
           if (isSelected) {
             Icon(
               imageVector = Icons.Rounded.PlayArrow,
               contentDescription = null,
-              tint = if (isReceiverElevated) Color.White else ReceiverHeaderArrowBg,
-              modifier = Modifier.size(15.dp),
+              tint = if (isReceiverElevated) ReceiverHighlightInk else ReceiverHeaderArrowBg,
+              modifier = Modifier.size(16.dp),
             )
           }
         }
         Text(
           text = channelNumber.coerceAtLeast(1).toString().padStart(4, '0'),
           style = MaterialTheme.typography.labelLarge,
-          color = Color.White,
+          color = if (isReceiverElevated) ReceiverHighlightInk else Color.White,
           fontWeight = FontWeight.ExtraBold,
-          fontSize = 14.sp,
+          fontSize = 15.sp,
         )
       }
     }
 
-    ChannelLogoBadge(
-      logoUrl = logoUrl,
-      channelName = channelName,
-      size = if (isReceiverTheme) 34.dp else 44.dp,
-      isCircular = !isReceiverTheme,
-      isHighlighted = isFocused || isSelected,
-    )
+    if (isReceiverTheme) {
+      ChannelLogoBadge(
+        logoUrl = logoUrl,
+        channelName = channelName,
+        width = 54.dp,
+        height = 36.dp,
+        cornerRadius = 4.dp,
+        innerPadding = 2.dp,
+        isCircular = false,
+        isHighlighted = isReceiverElevated || isSelected,
+        borderColorOverride = if (isReceiverElevated) ReceiverHighlightInk else null,
+      )
+    } else {
+      ChannelLogoBadge(
+        logoUrl = logoUrl,
+        channelName = channelName,
+        size = 44.dp,
+        isCircular = true,
+        isHighlighted = isFocused || isSelected,
+      )
+    }
 
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = channelName,
         style = MaterialTheme.typography.titleMedium,
-        color = Color.White,
-        fontWeight = FontWeight.Bold,
-        fontSize = if (isReceiverElevated) 16.sp else 15.sp,
+        color = if (isReceiverElevated) ReceiverHighlightInk else Color.White,
+        fontWeight = if (isReceiverTheme) FontWeight.ExtraBold else FontWeight.Bold,
+        fontSize =
+          when {
+            isReceiverElevated -> 18.sp
+            isReceiverTheme -> 17.sp
+            else -> 15.sp
+          },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -2034,10 +2085,12 @@ private fun CleanNexTvChannelRow(
         style = MaterialTheme.typography.bodySmall,
         color =
           when {
-            isReceiverElevated || isFocused -> Color.White.copy(alpha = 0.96f)
+            isReceiverElevated -> ReceiverHighlightSubInk
+            isFocused -> Color.White.copy(alpha = 0.96f)
             isReceiverTheme -> ReceiverTextSecondary
             else -> BroadcastTextSecondary
           },
+        fontWeight = if (isReceiverElevated) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -2056,6 +2109,7 @@ private fun CleanNexTvChannelRow(
                 Modifier
                   .minimumInteractiveComponentSize()
                   .clip(RoundedCornerShape(8.dp))
+                  .focusProperties { canFocus = false }
                   .clickable(onClick = onOpenTimeshift)
                   .padding(horizontal = 3.dp, vertical = 4.dp)
                   .testTag("sidebar_timeshift_btn_${channelId}"),
@@ -2064,7 +2118,7 @@ private fun CleanNexTvChannelRow(
               Icon(
                 painter = painterResource(R.drawable.ic_schedule),
                 contentDescription = timeshiftIconDesc,
-                tint = if (isReceiverElevated) Color.White else ReceiverAccentGold,
+                tint = if (isReceiverElevated) ReceiverHighlightInk else ReceiverAccentGold,
                 modifier = Modifier.size(16.dp),
               )
             }
@@ -2075,12 +2129,12 @@ private fun CleanNexTvChannelRow(
             Modifier
               .clip(RoundedCornerShape(4.dp))
               .background(
-                if (isReceiverElevated) Color.White.copy(alpha = 0.20f)
+                if (isReceiverElevated) ReceiverHighlightInk.copy(alpha = 0.14f)
                 else ReceiverBadgeBg.copy(alpha = 0.92f)
               )
               .border(
                 1.dp,
-                if (isReceiverElevated) Color.White else ReceiverBadgeBorder,
+                if (isReceiverElevated) ReceiverHighlightInk else ReceiverBadgeBorder,
                 RoundedCornerShape(4.dp),
               )
               .padding(horizontal = 5.dp, vertical = 2.dp),
@@ -2088,7 +2142,7 @@ private fun CleanNexTvChannelRow(
           Text(
             text = "HD",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
+            color = if (isReceiverElevated) ReceiverHighlightInk else Color.White,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 10.sp,
           )
@@ -2525,15 +2579,23 @@ private fun DrawerItemRow(
           painter = iconPainter,
           contentDescription = null,
           tint =
-            if (isSelected || isFocused || isReceiverTheme) iconTint
-            else BroadcastTextSecondary,
+            when {
+              isReceiverTheme && isFocused -> ReceiverHighlightInk
+              isSelected || isFocused || isReceiverTheme -> iconTint
+              else -> BroadcastTextSecondary
+            },
           modifier = Modifier.size(18.dp),
         )
       }
       Text(
         text = label,
         style = MaterialTheme.typography.bodyMedium,
-        color = if (isFocused || isSelected || isReceiverTheme) Color.White else BroadcastTextPrimary,
+        color =
+          when {
+            isReceiverTheme && isFocused -> ReceiverHighlightInk
+            isFocused || isSelected || isReceiverTheme -> Color.White
+            else -> BroadcastTextPrimary
+          },
         fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -2543,14 +2605,24 @@ private fun DrawerItemRow(
         Icon(
           painter = trailingIconPainter,
           contentDescription = null,
-          tint = if (isFocused || isReceiverTheme) Color.White else BroadcastTextSecondary,
+          tint =
+            when {
+              isReceiverTheme && isFocused -> ReceiverHighlightInk
+              isFocused || isReceiverTheme -> Color.White
+              else -> BroadcastTextSecondary
+            },
           modifier = Modifier.size(18.dp),
         )
       } else if (isSelected) {
         Icon(
           imageVector = Icons.Rounded.Check,
           contentDescription = null,
-          tint = if (isReceiverTheme) Color.White else BroadcastEmerald,
+          tint =
+            when {
+              isReceiverTheme && isFocused -> ReceiverHighlightInk
+              isReceiverTheme -> Color.White
+              else -> BroadcastEmerald
+            },
           modifier = Modifier.size(16.dp),
         )
       }

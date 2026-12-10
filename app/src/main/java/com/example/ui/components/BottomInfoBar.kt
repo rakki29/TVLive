@@ -97,6 +97,7 @@ import com.example.ui.theme.ReceiverBadgeBg
 import com.example.ui.theme.ReceiverBorderBlue
 import com.example.ui.theme.ReceiverHeaderEnd
 import com.example.ui.theme.ReceiverHeaderStart
+import com.example.ui.theme.ReceiverHighlightInk
 import com.example.ui.theme.ReceiverPanelBottom
 import com.example.ui.theme.ReceiverPanelTop
 import com.example.ui.theme.ReceiverRowBg
@@ -245,13 +246,26 @@ fun BottomInfoBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp),
           ) {
-            ChannelLogoBadge(
-              logoUrl = channel?.logoUrl.orEmpty(),
-              channelName = headerTitle,
-              size = if (isCompact) 52.dp else 70.dp,
-              isCircular = false,
-              isHighlighted = true,
-            )
+            if (isReceiverTheme) {
+              ChannelLogoBadge(
+                logoUrl = channel?.logoUrl.orEmpty(),
+                channelName = headerTitle,
+                width = if (isCompact) 68.dp else 92.dp,
+                height = if (isCompact) 46.dp else 60.dp,
+                cornerRadius = 6.dp,
+                innerPadding = 3.dp,
+                isCircular = false,
+                isHighlighted = true,
+              )
+            } else {
+              ChannelLogoBadge(
+                logoUrl = channel?.logoUrl.orEmpty(),
+                channelName = headerTitle,
+                size = if (isCompact) 52.dp else 70.dp,
+                isCircular = false,
+                isHighlighted = true,
+              )
+            }
 
             Column(
               modifier = Modifier.weight(1f),
@@ -854,7 +868,7 @@ private fun BottomRecordActionPill(
             .size(10.dp)
             .clip(if (isRecording) RoundedCornerShape(2.dp) else CircleShape)
             .background(
-              if (isFocused && isReceiverTheme) Color.White
+              if (isFocused && isReceiverTheme) ReceiverHighlightInk
               else if (isFocused && !isRecording) BroadcastLiveDot
               else if (isFocused) Color(0xFF090A0D)
               else BroadcastLiveDot
@@ -863,7 +877,12 @@ private fun BottomRecordActionPill(
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        color = if (isFocused && !isReceiverTheme) Color(0xFF090A0D) else Color.White,
+        color =
+          when {
+            isFocused && isReceiverTheme -> ReceiverHighlightInk
+            isFocused && !isReceiverTheme -> Color(0xFF090A0D)
+            else -> Color.White
+          },
         fontWeight = if (isFocused || isRecording) FontWeight.Bold else FontWeight.Medium,
         maxLines = 1,
       )
@@ -943,6 +962,7 @@ private fun BottomActionPill(
         contentDescription = label,
         tint =
           when {
+            isFocused && isReceiverTheme -> ReceiverHighlightInk
             isFocused && !isReceiverTheme -> Color(0xFF090A0D)
             isFocused -> Color.White
             isHighlighted -> highlightTint
@@ -953,7 +973,12 @@ private fun BottomActionPill(
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        color = if (isFocused && !isReceiverTheme) Color(0xFF090A0D) else Color.White,
+        color =
+          when {
+            isFocused && isReceiverTheme -> ReceiverHighlightInk
+            isFocused && !isReceiverTheme -> Color(0xFF090A0D)
+            else -> Color.White
+          },
         fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
         maxLines = 1,
       )

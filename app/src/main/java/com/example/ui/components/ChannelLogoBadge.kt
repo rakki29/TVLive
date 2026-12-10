@@ -39,16 +39,22 @@ fun ChannelLogoBadge(
   logoUrl: String,
   channelName: String,
   size: Dp = 48.dp,
+  width: Dp = size,
+  height: Dp = size,
+  cornerRadius: Dp = 14.dp,
+  innerPadding: Dp = 4.dp,
   isCircular: Boolean = false,
   isHighlighted: Boolean = false,
+  borderColorOverride: Color? = null,
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalAppStrings.current
   val context = LocalContext.current
   val density = LocalDensity.current
-  val sizePx = remember(size, density) { with(density) { size.roundToPx().coerceIn(48, 96) } }
-  val shape = if (isCircular) CircleShape else RoundedCornerShape(14.dp)
-  val borderColor = if (isHighlighted) Color.White else BroadcastBorder
+  val widthPx = remember(width, density) { with(density) { width.roundToPx().coerceIn(48, 160) } }
+  val heightPx = remember(height, density) { with(density) { height.roundToPx().coerceIn(48, 160) } }
+  val shape = if (isCircular) CircleShape else RoundedCornerShape(cornerRadius)
+  val borderColor = borderColorOverride ?: if (isHighlighted) Color.White else BroadcastBorder
   val cacheEnabled = LogoCacheManager.enabledFlow.value
   val cacheRevision = LogoCacheManager.cacheRevision.value
   val resolvedModel =
@@ -58,10 +64,10 @@ fun ChannelLogoBadge(
   var loadFailed by remember(resolvedModel) { mutableStateOf(false) }
 
   val imageRequest =
-    remember(resolvedModel, context, sizePx) {
+    remember(resolvedModel, context, widthPx, heightPx) {
       ImageRequest.Builder(context)
         .data(resolvedModel)
-        .size(sizePx)
+        .size(widthPx, heightPx)
         .precision(Precision.INEXACT)
         .crossfade(false)
         .build()
@@ -70,11 +76,11 @@ fun ChannelLogoBadge(
   Box(
     modifier =
       modifier
-        .size(size)
+        .size(width = width, height = height)
         .clip(shape)
         .background(Color.White)
         .border(if (isHighlighted) 2.dp else 1.dp, borderColor, shape)
-        .padding(4.dp),
+        .padding(innerPadding),
     contentAlignment = Alignment.Center,
   ) {
     if (logoUrl.isNotBlank() && !loadFailed) {
@@ -91,7 +97,7 @@ fun ChannelLogoBadge(
         modifier =
           Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(if (isCircular) 8.dp else (cornerRadius - 2.dp).coerceAtLeast(3.dp)))
             .background(BroadcastSurfaceElevated),
         contentAlignment = Alignment.Center,
       ) {
