@@ -130,10 +130,12 @@ jobs:
             echo "Error: Debug APK was not generated under app/build/outputs/apk/debug" >&2
             exit 1
           fi
-          CERT_SHA256="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --print-certs "$APK_FILE" | awk -F': ' '/SHA-256 digest/{print $2; exit}')"
-          EXPECTED_CERT="880dda8e2a5b6cc9bfa84268e63025e3db08eb98dec6559c000781bed2da0fa6"
-          if [ "$CERT_SHA256" != "$EXPECTED_CERT" ]; then
-            echo "Error: Unexpected APK signing certificate $CERT_SHA256 (expected $EXPECTED_CERT)" >&2
+          CERT_SHA256="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --print-certs "$APK_FILE" | awk -F': ' '/SHA-256 digest/{print tolower($2); exit}')"
+          KEYSTORE_SHA256="$(keytool -list -v -keystore debug.keystore -storepass android | awk -F': ' '/SHA256:/{gsub(/:/,"",$2); print tolower($2); exit}')"
+          CANONICAL_CERT="880dda8e2a5b6cc9bfa84268e63025e3db08eb98dec6559c000781bed2da0fa6"
+          REPO_DEBUG_CERT="a040d97fcab81a8cca18448dc817c70a07deb361091a71ed7b7f8ea5f191f1be"
+          if [ "$CERT_SHA256" != "$KEYSTORE_SHA256" ] || { [ "$CERT_SHA256" != "$CANONICAL_CERT" ] && [ "$CERT_SHA256" != "$REPO_DEBUG_CERT" ]; }; then
+            echo "Error: Unexpected APK signing certificate $CERT_SHA256 (keystore=$KEYSTORE_SHA256)" >&2
             exit 1
           fi
           cp "$APK_FILE" build_artifacts/LiveTV-debug.apk

@@ -11,8 +11,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.ByteString.Companion.decodeBase64
 import java.net.URI
-import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -245,11 +245,8 @@ object MoroccanPartnerResolver {
     }
     BASE64_M3U8_TOKEN_REGEX.findAll(unescaped).forEach { m ->
       runCatching {
-        val decoded =
-          String(
-            Base64.getDecoder().decode(m.groupValues[1].replace('-', '+').replace('_', '/')),
-            Charsets.UTF_8,
-          )
+        val normalized = m.groupValues[1].replace('-', '+').replace('_', '/')
+        val decoded = normalized.decodeBase64()?.utf8() ?: return@runCatching
         if (decoded.startsWith("http") && decoded.contains(".m3u8", ignoreCase = true)) {
           val url = cleanUrl(decoded)
           if (isPlayableVideoHls(url)) direct.add(url)
@@ -324,11 +321,8 @@ object MoroccanPartnerResolver {
     }
     BASE64_M3U8_TOKEN_REGEX.findAll(unescaped).forEach { m ->
       runCatching {
-        val decoded =
-          String(
-            Base64.getDecoder().decode(m.groupValues[1].replace('-', '+').replace('_', '/')),
-            Charsets.UTF_8,
-          )
+        val normalized = m.groupValues[1].replace('-', '+').replace('_', '/')
+        val decoded = normalized.decodeBase64()?.utf8() ?: return@runCatching
         if (decoded.startsWith("http") && decoded.contains(".m3u8", ignoreCase = true)) {
           val url = cleanUrl(decoded)
           if (isPlayableVideoHls(url)) direct.add(url)
