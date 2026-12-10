@@ -53,12 +53,26 @@ enum class ThemeGlassOpacity(
   val surfaceAlpha: Float,
   val panelAlpha: Float,
 ) {
-  AIRY("airy", 0.72f, 0.78f),
-  BALANCED("balanced", 0.85f, 0.89f),
-  DEEP("deep", 0.96f, 0.97f);
+  AIRY("airy", 0.36f, 0.44f),
+  BALANCED("balanced", 0.64f, 0.72f),
+  DEEP("deep", 0.88f, 0.92f);
 
   companion object {
     fun fromKey(raw: String?): ThemeGlassOpacity =
+      entries.firstOrNull { it.key == raw } ?: BALANCED
+  }
+}
+
+enum class ThemeInfoBarSize(
+  val key: String,
+  val scaleMultiplier: Float,
+) {
+  SLIM("slim", 0.84f),
+  BALANCED("balanced", 1.0f),
+  THEATER("theater", 1.18f);
+
+  companion object {
+    fun fromKey(raw: String?): ThemeInfoBarSize =
       entries.firstOrNull { it.key == raw } ?: BALANCED
   }
 }
@@ -79,13 +93,16 @@ enum class ThemeFontScale(
 
 data class CinemaThemeStylePreferences(
   val accentVariant: CinemaAccentVariant = CinemaAccentVariant.CHAMPAGNE_GOLD,
-  val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.DEEP,
+  val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.BALANCED,
+  val infoBarSize: ThemeInfoBarSize = ThemeInfoBarSize.BALANCED,
   val showGoldShimmer: Boolean = true,
   val fontScale: ThemeFontScale = ThemeFontScale.STANDARD,
 )
 
 data class NeonThemeStylePreferences(
   val paletteVariant: NeonPaletteVariant = NeonPaletteVariant.CYBER_CYAN_MAGENTA,
+  val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.BALANCED,
+  val infoBarSize: ThemeInfoBarSize = ThemeInfoBarSize.BALANCED,
   val angularGeometry: Boolean = true,
   val showNeonGlow: Boolean = true,
   val fontScale: ThemeFontScale = ThemeFontScale.STANDARD,
@@ -93,7 +110,8 @@ data class NeonThemeStylePreferences(
 
 data class AuroraThemeStylePreferences(
   val tintVariant: AuroraTintVariant = AuroraTintVariant.GLACIER_TEAL,
-  val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.BALANCED,
+  val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.AIRY,
+  val infoBarSize: ThemeInfoBarSize = ThemeInfoBarSize.BALANCED,
   val pillShapes: Boolean = true,
   val fontScale: ThemeFontScale = ThemeFontScale.STANDARD,
 )

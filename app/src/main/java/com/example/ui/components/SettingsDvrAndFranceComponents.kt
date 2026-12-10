@@ -75,6 +75,7 @@ import com.example.ui.theme.BroadcastSurface
 import com.example.ui.theme.BroadcastSurfaceElevated
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
+import com.example.ui.theme.LocalAppThemeTokens
 import com.example.util.AppUpdateInfo
 import com.example.util.AppUpdateState
 
@@ -822,11 +823,18 @@ internal fun InAppUpdateCard(
       color = BroadcastTextPrimary,
       fontWeight = FontWeight.Bold,
     )
+    val diagTokens = LocalAppThemeTokens.current
     Text(
       text = strings.versionLabel("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"),
       style = MaterialTheme.typography.bodyMedium,
-      color = BroadcastOrange,
+      color = if (diagTokens.isRichCustomTheme) diagTokens.accentPrimary else BroadcastOrange,
       fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+      text = strings.updateRepoLinkedLabel(com.example.util.AppUpdateChecker.GITHUB_OWNER_REPO),
+      style = MaterialTheme.typography.labelSmall,
+      color = if (diagTokens.isRichCustomTheme) diagTokens.textSecondary else BroadcastTextSecondary,
+      modifier = Modifier.testTag("update_linked_repo_label"),
     )
 
     val statusText: String? =

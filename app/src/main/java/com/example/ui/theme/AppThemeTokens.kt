@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.AllCustomThemeStyles
 import com.example.model.AppThemeMode
+import com.example.model.ThemeInfoBarSize
 
 enum class ThemeActiveIndicatorStyle {
   STANDARD_BORDER,
@@ -19,10 +20,31 @@ enum class ThemeActiveIndicatorStyle {
   AURORA_PILL,
 }
 
+enum class ThemeChannelListLayout {
+  STANDARD_SIDEBAR,
+  RECEIVER_PARABOLE,
+  CINEMA_THEATER,
+  NEON_CYBER_GRID,
+  AURORA_CAROUSEL_DOCK,
+}
+
+enum class ThemeInfoBarLayout {
+  STANDARD_CARD,
+  RECEIVER_PANEL,
+  CINEMA_LETTERBOX,
+  NEON_DUAL_POD,
+  AURORA_CAPSULE,
+}
+
 @Immutable
 data class AppThemeTokens(
   val mode: AppThemeMode,
   val isRichCustomTheme: Boolean,
+  val channelListLayout: ThemeChannelListLayout,
+  val infoBarLayout: ThemeInfoBarLayout,
+  val infoBarSize: ThemeInfoBarSize,
+  val surfaceAlpha: Float,
+  val panelAlpha: Float,
   val backdropOverlayColor: Color,
   val panelTopColor: Color,
   val panelBottomColor: Color,
@@ -81,6 +103,11 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.DEFAULT,
         isRichCustomTheme = false,
+        channelListLayout = ThemeChannelListLayout.STANDARD_SIDEBAR,
+        infoBarLayout = ThemeInfoBarLayout.STANDARD_CARD,
+        infoBarSize = ThemeInfoBarSize.BALANCED,
+        surfaceAlpha = 0.90f,
+        panelAlpha = 0.94f,
         backdropOverlayColor = BroadcastBackground.copy(alpha = 0.95f),
         panelTopColor = BroadcastSurfaceGlass,
         panelBottomColor = BroadcastSurfaceGlass,
@@ -128,6 +155,11 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.RECEIVER,
         isRichCustomTheme = false,
+        channelListLayout = ThemeChannelListLayout.RECEIVER_PARABOLE,
+        infoBarLayout = ThemeInfoBarLayout.RECEIVER_PANEL,
+        infoBarSize = ThemeInfoBarSize.BALANCED,
+        surfaceAlpha = 0.92f,
+        panelAlpha = 0.96f,
         backdropOverlayColor = Color(0xFF040B1F).copy(alpha = 0.96f),
         panelTopColor = ReceiverPanelTop,
         panelBottomColor = ReceiverPanelBottom,
@@ -180,46 +212,51 @@ data class AppThemeTokens(
       val shimmerBrush =
         Brush.horizontalGradient(
           0.0f to Color.Transparent,
-          0.15f to primary.copy(alpha = 0.65f),
+          0.15f to primary.copy(alpha = 0.75f),
           0.5f to secondary,
-          0.85f to primary.copy(alpha = 0.65f),
+          0.85f to primary.copy(alpha = 0.75f),
           1.0f to Color.Transparent,
         )
       val fillBrush = Brush.horizontalGradient(listOf(primary, secondary))
       return AppThemeTokens(
         mode = AppThemeMode.CINEMA_OLED,
         isRichCustomTheme = true,
-        backdropOverlayColor = Color(0xFF030305).copy(alpha = 0.96f),
+        channelListLayout = ThemeChannelListLayout.CINEMA_THEATER,
+        infoBarLayout = ThemeInfoBarLayout.CINEMA_LETTERBOX,
+        infoBarSize = cfg.infoBarSize,
+        surfaceAlpha = surfaceAlpha,
+        panelAlpha = panelAlpha,
+        backdropOverlayColor = Color(0xFF030305).copy(alpha = (panelAlpha + 0.08f).coerceAtMost(0.97f)),
         panelTopColor = obsidianTop,
         panelBottomColor = obsidianBottom,
         infoBarBrush =
           Brush.verticalGradient(
             listOf(
-              Color(0xFF0D0C10).copy(alpha = panelAlpha),
-              Color(0xFF040406).copy(alpha = panelAlpha),
+              Color(0xFF0E0D12).copy(alpha = panelAlpha),
+              Color(0xFF040406).copy(alpha = (panelAlpha + 0.06f).coerceAtMost(0.95f)),
             )
           ),
         sidebarBrush =
           Brush.horizontalGradient(
-            0.0f to Color(0xFF050507).copy(alpha = panelAlpha),
-            0.78f to Color(0xFF09090D).copy(alpha = surfaceAlpha),
-            1.0f to Color(0xFF09090D).copy(alpha = surfaceAlpha * 0.88f),
+            0.0f to Color(0xFF040406).copy(alpha = (panelAlpha + 0.06f).coerceAtMost(0.95f)),
+            0.78f to Color(0xFF09090D).copy(alpha = panelAlpha),
+            1.0f to Color(0xFF09090D).copy(alpha = (surfaceAlpha * 0.45f).coerceAtLeast(0.08f)),
           ),
-        cardSurface = Color(0xFF0E0E13).copy(alpha = surfaceAlpha),
-        cardElevated = Color(0xFF17161C).copy(alpha = surfaceAlpha),
-        cardSelected = primary.copy(alpha = 0.16f),
+        cardSurface = Color(0xFF0E0E14).copy(alpha = surfaceAlpha),
+        cardElevated = Color(0xFF18171E).copy(alpha = (surfaceAlpha + 0.14f).coerceAtMost(0.94f)),
+        cardSelected = primary.copy(alpha = 0.22f),
         cardFocused = primary,
         cardFocusedInk = Color(0xFF090806),
-        borderDefault = primary.copy(alpha = 0.24f),
-        borderSelected = primary.copy(alpha = 0.68f),
+        borderDefault = primary.copy(alpha = 0.28f),
+        borderSelected = primary.copy(alpha = 0.75f),
         borderFocused = secondary,
         accentPrimary = primary,
         accentSecondary = secondary,
         textPrimary = Color(0xFFFDFBF6),
-        textSecondary = Color(0xFFB7B0A2),
+        textSecondary = Color(0xFFC2BBA9),
         liveDotColor = Color(0xFFFF4B55),
         timeshiftColor = secondary,
-        progressTrackColor = Color(0xFF282520),
+        progressTrackColor = Color(0xFF282520).copy(alpha = 0.78f),
         progressFillBrush = fillBrush,
         progressThumbColor = secondary,
         numberBadgeBrush = Brush.linearGradient(listOf(primary, secondary)),
@@ -235,7 +272,7 @@ data class AppThemeTokens(
         logoShape = RoundedCornerShape(6.dp),
         logoCornerRadius = 6.dp,
         logoTransparentBg = false,
-        focusScale = 1.032f,
+        focusScale = 1.035f,
         fontScaleMultiplier = cfg.fontScale.multiplier,
         activeIndicatorStyle = ThemeActiveIndicatorStyle.CINEMA_GOLD_BAR,
       )
@@ -245,8 +282,10 @@ data class AppThemeTokens(
       val cfg = styles.neon
       val primary = Color(cfg.paletteVariant.primaryArgb)
       val secondary = Color(cfg.paletteVariant.secondaryArgb)
-      val techDeep = Color(0xFF060714).copy(alpha = 0.93f)
-      val techMid = Color(0xFF0D1026).copy(alpha = 0.92f)
+      val surfaceAlpha = cfg.glassOpacity.surfaceAlpha
+      val panelAlpha = cfg.glassOpacity.panelAlpha
+      val techDeep = Color(0xFF060714).copy(alpha = panelAlpha)
+      val techMid = Color(0xFF0D1026).copy(alpha = panelAlpha)
       val dualBrush = Brush.horizontalGradient(listOf(primary, secondary))
       val infoBarShape =
         if (cfg.angularGeometry) {
@@ -256,7 +295,7 @@ data class AppThemeTokens(
         }
       val rowShape =
         if (cfg.angularGeometry) {
-          RoundedCornerShape(topStart = 14.dp, topEnd = 3.dp, bottomEnd = 14.dp, bottomStart = 3.dp)
+          RoundedCornerShape(topStart = 16.dp, topEnd = 3.dp, bottomEnd = 16.dp, bottomStart = 3.dp)
         } else {
           RoundedCornerShape(12.dp)
         }
@@ -275,29 +314,44 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.NEON_PULSE,
         isRichCustomTheme = true,
-        backdropOverlayColor = Color(0xFF040510).copy(alpha = 0.95f),
+        channelListLayout = ThemeChannelListLayout.NEON_CYBER_GRID,
+        infoBarLayout = ThemeInfoBarLayout.NEON_DUAL_POD,
+        infoBarSize = cfg.infoBarSize,
+        surfaceAlpha = surfaceAlpha,
+        panelAlpha = panelAlpha,
+        backdropOverlayColor = Color(0xFF040510).copy(alpha = (panelAlpha + 0.08f).coerceAtMost(0.96f)),
         panelTopColor = techMid,
         panelBottomColor = techDeep,
-        infoBarBrush = Brush.linearGradient(listOf(Color(0xF0080A1D), Color(0xF0120B24))),
+        infoBarBrush =
+          Brush.linearGradient(
+            listOf(
+              Color(0xFF080A1D).copy(alpha = panelAlpha),
+              Color(0xFF120B24).copy(alpha = panelAlpha),
+            )
+          ),
         sidebarBrush =
           Brush.verticalGradient(
-            listOf(Color(0xF207091B), Color(0xF20A0D23), Color(0xF2100A21))
+            listOf(
+              Color(0xFF07091B).copy(alpha = panelAlpha),
+              Color(0xFF0A0D23).copy(alpha = (panelAlpha * 0.92f)),
+              Color(0xFF100A21).copy(alpha = panelAlpha),
+            )
           ),
-        cardSurface = Color(0xFF0E122B),
-        cardElevated = Color(0xFF151B3B),
-        cardSelected = primary.copy(alpha = 0.16f),
+        cardSurface = Color(0xFF0E122B).copy(alpha = surfaceAlpha),
+        cardElevated = Color(0xFF151B3B).copy(alpha = (surfaceAlpha + 0.14f).coerceAtMost(0.92f)),
+        cardSelected = primary.copy(alpha = 0.22f),
         cardFocused = primary,
         cardFocusedInk = Color(0xFF040712),
-        borderDefault = primary.copy(alpha = 0.34f),
-        borderSelected = secondary.copy(alpha = 0.80f),
+        borderDefault = primary.copy(alpha = 0.36f),
+        borderSelected = secondary.copy(alpha = 0.85f),
         borderFocused = Color.White,
         accentPrimary = primary,
         accentSecondary = secondary,
         textPrimary = Color(0xFFF3F8FF),
-        textSecondary = Color(0xFF9EB3D8),
+        textSecondary = Color(0xFFA7BCDE),
         liveDotColor = secondary,
         timeshiftColor = primary,
-        progressTrackColor = Color(0xFF1E264D),
+        progressTrackColor = Color(0xFF1E264D).copy(alpha = 0.78f),
         progressFillBrush = dualBrush,
         progressThumbColor = primary,
         numberBadgeBrush = dualBrush,
@@ -313,7 +367,7 @@ data class AppThemeTokens(
         logoShape = RoundedCornerShape(8.dp),
         logoCornerRadius = 8.dp,
         logoTransparentBg = true,
-        focusScale = 1.042f,
+        focusScale = 1.06f,
         fontScaleMultiplier = cfg.fontScale.multiplier,
         activeIndicatorStyle = ThemeActiveIndicatorStyle.NEON_PULSE_DOT,
       )
@@ -331,14 +385,19 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.AURORA_GLASS,
         isRichCustomTheme = true,
-        backdropOverlayColor = Color(0xFF061019).copy(alpha = 0.93f),
+        channelListLayout = ThemeChannelListLayout.AURORA_CAROUSEL_DOCK,
+        infoBarLayout = ThemeInfoBarLayout.AURORA_CAPSULE,
+        infoBarSize = cfg.infoBarSize,
+        surfaceAlpha = surfaceAlpha,
+        panelAlpha = panelAlpha,
+        backdropOverlayColor = Color(0xFF061019).copy(alpha = (panelAlpha + 0.14f).coerceAtMost(0.94f)),
         panelTopColor = glassTop,
         panelBottomColor = glassBottom,
         infoBarBrush =
           Brush.linearGradient(
             listOf(
               Color(0xFF132D3F).copy(alpha = panelAlpha),
-              Color(0xFF0A1B29).copy(alpha = panelAlpha),
+              Color(0xFF0A1B29).copy(alpha = (panelAlpha * 0.92f)),
               Color(0xFF0E2934).copy(alpha = panelAlpha),
             )
           ),
@@ -346,21 +405,21 @@ data class AppThemeTokens(
           Brush.verticalGradient(
             listOf(
               Color(0xFF102838).copy(alpha = panelAlpha),
-              Color(0xFF091824).copy(alpha = panelAlpha),
+              Color(0xFF07131E).copy(alpha = (panelAlpha + 0.08f).coerceAtMost(0.92f)),
             )
           ),
         cardSurface = Color(0xFF132A3A).copy(alpha = surfaceAlpha),
-        cardElevated = Color(0xFF1B384C).copy(alpha = surfaceAlpha),
-        cardSelected = primary.copy(alpha = 0.22f),
+        cardElevated = Color(0xFF1B384C).copy(alpha = (surfaceAlpha + 0.14f).coerceAtMost(0.90f)),
+        cardSelected = primary.copy(alpha = 0.25f),
         cardFocused = primary,
         cardFocusedInk = Color(0xFF04141C),
-        borderDefault = Color(0x40E2F8FF),
-        borderSelected = primary.copy(alpha = 0.78f),
+        borderDefault = Color(0x4DE2F8FF),
+        borderSelected = primary.copy(alpha = 0.85f),
         borderFocused = Color(0xFFF0FDFF),
         accentPrimary = primary,
         accentSecondary = secondary,
         textPrimary = Color(0xFFF2FBFF),
-        textSecondary = Color(0xFFA9CBD9),
+        textSecondary = Color(0xFFB5D6E4),
         liveDotColor = Color(0xFFFF6B8B),
         timeshiftColor = secondary,
         progressTrackColor = Color(0x38FFFFFF),
@@ -372,21 +431,21 @@ data class AppThemeTokens(
         accentHairlineBrush =
           Brush.horizontalGradient(
             0.0f to Color.Transparent,
-            0.2f to secondary.copy(alpha = 0.75f),
+            0.2f to secondary.copy(alpha = 0.78f),
             0.5f to primary,
-            0.8f to secondary.copy(alpha = 0.75f),
+            0.8f to secondary.copy(alpha = 0.78f),
             1.0f to Color.Transparent,
           ),
         showGlowBorder = true,
-        infoBarShape = RoundedCornerShape(if (cfg.pillShapes) 26.dp else 18.dp),
-        cardShape = RoundedCornerShape(if (cfg.pillShapes) 22.dp else 14.dp),
-        rowShape = RoundedCornerShape(if (cfg.pillShapes) 18.dp else 12.dp),
+        infoBarShape = RoundedCornerShape(if (cfg.pillShapes) 32.dp else 18.dp),
+        cardShape = RoundedCornerShape(if (cfg.pillShapes) 24.dp else 14.dp),
+        rowShape = RoundedCornerShape(if (cfg.pillShapes) 20.dp else 12.dp),
         pillShape = RoundedCornerShape(if (cfg.pillShapes) 50 else 12),
-        dialogShape = RoundedCornerShape(if (cfg.pillShapes) 24.dp else 16.dp),
-        logoShape = RoundedCornerShape(if (cfg.pillShapes) 16.dp else 10.dp),
-        logoCornerRadius = if (cfg.pillShapes) 16.dp else 10.dp,
+        dialogShape = RoundedCornerShape(if (cfg.pillShapes) 26.dp else 16.dp),
+        logoShape = RoundedCornerShape(if (cfg.pillShapes) 18.dp else 10.dp),
+        logoCornerRadius = if (cfg.pillShapes) 18.dp else 10.dp,
         logoTransparentBg = true,
-        focusScale = 1.028f,
+        focusScale = 1.09f,
         fontScaleMultiplier = cfg.fontScale.multiplier,
         activeIndicatorStyle = ThemeActiveIndicatorStyle.AURORA_PILL,
       )

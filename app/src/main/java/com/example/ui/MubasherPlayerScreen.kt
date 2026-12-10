@@ -98,6 +98,7 @@ import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeTokens
+import com.example.ui.theme.ThemeChannelListLayout
 import com.example.util.AppLogger
 import kotlinx.coroutines.delay
 
@@ -447,7 +448,12 @@ fun MubasherPlayerScreen(
         onSelectCategoryFromHeader = { cat -> viewModel.selectCategory(cat, keepSidebarHeaderFocus = true) },
         onOpenSettings = { viewModel.openSettingsScreen() },
         onUserInteraction = { viewModel.resetOsdTimers() },
-        modifier = Modifier.align(Alignment.CenterStart),
+        modifier =
+          if (LocalAppThemeTokens.current.channelListLayout == ThemeChannelListLayout.AURORA_CAROUSEL_DOCK) {
+            Modifier.fillMaxSize()
+          } else {
+            Modifier.align(Alignment.CenterStart)
+          },
       )
 
       // 6. Dedicated 24h EPG Screen (DPAD_RIGHT during completely empty fullscreen playback)

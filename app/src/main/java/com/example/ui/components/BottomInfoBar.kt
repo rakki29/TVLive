@@ -202,6 +202,49 @@ fun BottomInfoBar(
           }
         }
 
+      val tokens = LocalAppThemeTokens.current
+      if (tokens.isRichCustomTheme) {
+        RichThemedBottomInfoBar(
+          payload =
+            RichInfoBarPayload(
+              channel = channel,
+              headerTitle = headerTitle,
+              currentTitle = currentTitle,
+              nextTitle = nextTitle,
+              startLabel = startLabel,
+              endLabel = endLabel,
+              nextStartLabel = nextStartLabel,
+              progress = progress,
+              currentClock = currentClock,
+              hasDvrTimeshift = hasDvrTimeshift,
+              timeshiftWindowLabel = timeshiftWindowLabel,
+              playbackProgress = playbackProgress,
+              telemetry = telemetry,
+              isPlaying = isPlaying,
+              isFavorite = isFavorite,
+              hasMultipleQualities = hasMultipleQualities,
+              activeRecording = activeRecording,
+              seekBarFocusRequester = seekBarFocusRequester,
+              actionFocusRequesters = actionFocusRequesters,
+              onTogglePlayPause = onTogglePlayPause,
+              onSeekBy = onSeekBy,
+              onJumpToLive = onJumpToLive,
+              onOpenChannels = onOpenChannels,
+              onOpenQuality = onOpenQuality,
+              onOpenAudio = onOpenAudio,
+              onOpenSubtitles = onOpenSubtitles,
+              onOpenStreamInfo = onOpenStreamInfo,
+              onToggleFavorite = onToggleFavorite,
+              onOpenEpg = onOpenEpg,
+              onToggleRecord = onToggleRecord,
+              onOpenSettings = onOpenSettings,
+              onHideBottomBar = onHideBottomBar,
+              onUserInteraction = onUserInteraction,
+            )
+        )
+        return@AnimatedVisibility
+      }
+
       BoxWithConstraints(
         modifier =
           Modifier
@@ -216,7 +259,6 @@ fun BottomInfoBar(
         val isCompact = maxWidth < 600.dp
         val barWidthFraction = if (isCompact) 0.98f else 0.72f
         val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
-        val tokens = LocalAppThemeTokens.current
         val richTheme = tokens.isRichCustomTheme
         val barShape = if (richTheme) tokens.infoBarShape else RoundedCornerShape(18.dp)
 
@@ -552,156 +594,18 @@ fun BottomInfoBar(
           }
 
           // 2. Crisp Progress / Remote Timeshift Seekbar
-          var isSeekBarFocused by remember { mutableStateOf(false) }
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .then(
-                  if (hasDvrTimeshift) {
-                    val seekFocusShape = if (richTheme) tokens.pillShape else RoundedCornerShape(10.dp)
-                    Modifier
-                      .clip(seekFocusShape)
-                      .background(
-                        when {
-                          isSeekBarFocused && richTheme -> tokens.cardSelected
-                          isSeekBarFocused -> Color.White.copy(alpha = 0.14f)
-                          else -> Color.Transparent
-                        }
-                      )
-                      .border(
-                        width = if (isSeekBarFocused) 1.5.dp else 0.dp,
-                        color =
-                          when {
-                            isSeekBarFocused && richTheme -> tokens.accentPrimary
-                            isSeekBarFocused -> BroadcastAmber
-                            else -> Color.Transparent
-                          },
-                        shape = seekFocusShape,
-                      )
-                      .padding(horizontal = 8.dp, vertical = 6.dp)
-                      .focusRequester(seekBarFocusRequester)
-                      .focusProperties {
-                        actionFocusRequesters.getOrNull(0)?.let { down = it }
-                      }
-                      .onFocusChanged {
-                        if (it.isFocused && !isSeekBarFocused) {
-                          UiSoundEffects.playFocusTick()
-                        }
-                        isSeekBarFocused = it.isFocused
-                        if (it.isFocused) onUserInteraction()
-                      }
-                      .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                          when (event.key) {
-                            Key.DirectionLeft -> {
-                              onUserInteraction()
-                              onSeekBy(-30_000L)
-                              true
-                            }
-                            Key.DirectionRight -> {
-                              onUserInteraction()
-                              onSeekBy(30_000L)
-                              true
-                            }
-                            Key.DirectionUp -> {
-                              onHideBottomBar()
-                              true
-                            }
-                            Key.DirectionDown -> {
-                              runCatching { actionFocusRequesters.getOrNull(0)?.requestFocus() }
-                              true
-                            }
-                            else -> false
-                          }
-                        } else {
-                          false
-                        }
-                      }
-                      .focusable()
-                      .testTag("timeshift_seekbar")
-                  } else {
-                    Modifier
-                  }
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Text(
-              text = startLabel,
-              style = MaterialTheme.typography.labelSmall,
-              color =
-                when {
-                  isSeekBarFocused && richTheme -> tokens.accentPrimary
-                  isSeekBarFocused -> BroadcastAmber
-                  richTheme -> tokens.textSecondary
-                  else -> BroadcastTextSecondary
-                },
-              fontWeight = if (isSeekBarFocused) FontWeight.Bold else FontWeight.Normal,
-            )
-
-            BoxWithConstraints(
-              modifier = Modifier.weight(1f).height(if (hasDvrTimeshift) 14.dp else 4.dp),
-              contentAlignment = Alignment.CenterStart,
-            ) {
-              val trackHeight = if (isSeekBarFocused) 6.dp else if (richTheme) 5.dp else 4.dp
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(trackHeight)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (richTheme) tokens.progressTrackColor else BroadcastBorder),
-              ) {
-                Box(
-                  modifier =
-                    Modifier
-                      .fillMaxWidth(progress)
-                      .height(trackHeight)
-                      .clip(RoundedCornerShape(50))
-                      .background(
-                        when {
-                          richTheme -> tokens.progressFillBrush
-                          isSeekBarFocused || playbackProgress.isTimeshifted ->
-                            Brush.horizontalGradient(listOf(BroadcastAmber, BroadcastAmber))
-                          else -> Brush.horizontalGradient(listOf(Color.White, Color.White))
-                        }
-                      ),
-                )
-              }
-              if (hasDvrTimeshift) {
-                val thumbSize = if (isSeekBarFocused) 13.dp else 9.dp
-                val offsetDp = (maxWidth - thumbSize).coerceAtLeast(0.dp) * progress
-                Box(
-                  modifier =
-                    Modifier
-                      .padding(start = offsetDp)
-                      .size(thumbSize)
-                      .clip(CircleShape)
-                      .background(
-                        when {
-                          richTheme -> tokens.progressThumbColor
-                          isSeekBarFocused -> BroadcastAmber
-                          else -> Color.White
-                        }
-                      )
-                      .border(1.5.dp, Color(0xFF090A0D), CircleShape),
-                )
-              }
-            }
-
-            Text(
-              text = endLabel,
-              style = MaterialTheme.typography.labelSmall,
-              color =
-                when {
-                  isSeekBarFocused -> Color.White
-                  richTheme -> tokens.textSecondary
-                  else -> BroadcastTextSecondary
-                },
-              fontWeight = if (isSeekBarFocused) FontWeight.Bold else FontWeight.Normal,
-            )
-          }
+          BottomInfoBarSeekbar(
+            startLabel = startLabel,
+            endLabel = endLabel,
+            progress = progress,
+            hasDvrTimeshift = hasDvrTimeshift,
+            isTimeshifted = playbackProgress.isTimeshifted,
+            seekBarFocusRequester = seekBarFocusRequester,
+            downFocusRequester = actionFocusRequesters.getOrNull(0),
+            onSeekBy = onSeekBy,
+            onHideBottomBar = onHideBottomBar,
+            onUserInteraction = onUserInteraction,
+          )
 
           // 3. Compact Quick Action Pills (with Quality Selector + Record + Settings)
           Row(
@@ -913,12 +817,181 @@ fun BottomInfoBar(
 }
 
 @Composable
-private fun BottomRecordActionPill(
+internal fun BottomInfoBarSeekbar(
+  startLabel: String,
+  endLabel: String,
+  progress: Float,
+  hasDvrTimeshift: Boolean,
+  isTimeshifted: Boolean,
+  seekBarFocusRequester: FocusRequester,
+  downFocusRequester: FocusRequester?,
+  onSeekBy: (Long) -> Unit,
+  onHideBottomBar: () -> Unit,
+  onUserInteraction: () -> Unit,
+) {
+  val tokens = LocalAppThemeTokens.current
+  val richTheme = tokens.isRichCustomTheme
+  var isSeekBarFocused by remember { mutableStateOf(false) }
+
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .then(
+          if (hasDvrTimeshift) {
+            val seekFocusShape = if (richTheme) tokens.pillShape else RoundedCornerShape(10.dp)
+            Modifier
+              .clip(seekFocusShape)
+              .background(
+                when {
+                  isSeekBarFocused && richTheme -> tokens.cardSelected
+                  isSeekBarFocused -> Color.White.copy(alpha = 0.14f)
+                  else -> Color.Transparent
+                }
+              )
+              .border(
+                width = if (isSeekBarFocused) 1.5.dp else 0.dp,
+                color =
+                  when {
+                    isSeekBarFocused && richTheme -> tokens.accentPrimary
+                    isSeekBarFocused -> BroadcastAmber
+                    else -> Color.Transparent
+                  },
+                shape = seekFocusShape,
+              )
+              .padding(horizontal = 8.dp, vertical = 6.dp)
+              .focusRequester(seekBarFocusRequester)
+              .focusProperties {
+                downFocusRequester?.let { down = it }
+              }
+              .onFocusChanged {
+                if (it.isFocused && !isSeekBarFocused) {
+                  UiSoundEffects.playFocusTick()
+                }
+                isSeekBarFocused = it.isFocused
+                if (it.isFocused) onUserInteraction()
+              }
+              .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) {
+                  when (event.key) {
+                    Key.DirectionLeft -> {
+                      onUserInteraction()
+                      onSeekBy(-30_000L)
+                      true
+                    }
+                    Key.DirectionRight -> {
+                      onUserInteraction()
+                      onSeekBy(30_000L)
+                      true
+                    }
+                    Key.DirectionUp -> {
+                      onHideBottomBar()
+                      true
+                    }
+                    Key.DirectionDown -> {
+                      runCatching { downFocusRequester?.requestFocus() }
+                      true
+                    }
+                    else -> false
+                  }
+                } else {
+                  false
+                }
+              }
+              .focusable()
+              .testTag("timeshift_seekbar")
+          } else {
+            Modifier
+          }
+        ),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = startLabel,
+      style = MaterialTheme.typography.labelSmall,
+      color =
+        when {
+          isSeekBarFocused && richTheme -> tokens.accentPrimary
+          isSeekBarFocused -> BroadcastAmber
+          richTheme -> tokens.textSecondary
+          else -> BroadcastTextSecondary
+        },
+      fontWeight = if (isSeekBarFocused) FontWeight.Bold else FontWeight.Normal,
+    )
+
+    BoxWithConstraints(
+      modifier = Modifier.weight(1f).height(if (hasDvrTimeshift) 14.dp else 4.dp),
+      contentAlignment = Alignment.CenterStart,
+    ) {
+      val trackHeight = if (isSeekBarFocused) 6.dp else if (richTheme) 5.dp else 4.dp
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(trackHeight)
+            .clip(RoundedCornerShape(50))
+            .background(if (richTheme) tokens.progressTrackColor else BroadcastBorder),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth(progress)
+              .height(trackHeight)
+              .clip(RoundedCornerShape(50))
+              .background(
+                when {
+                  richTheme -> tokens.progressFillBrush
+                  isSeekBarFocused || isTimeshifted ->
+                    Brush.horizontalGradient(listOf(BroadcastAmber, BroadcastAmber))
+                  else -> Brush.horizontalGradient(listOf(Color.White, Color.White))
+                }
+              ),
+        )
+      }
+      if (hasDvrTimeshift) {
+        val thumbSize = if (isSeekBarFocused) 13.dp else 9.dp
+        val offsetDp = (maxWidth - thumbSize).coerceAtLeast(0.dp) * progress
+        Box(
+          modifier =
+            Modifier
+              .padding(start = offsetDp)
+              .size(thumbSize)
+              .clip(CircleShape)
+              .background(
+                when {
+                  richTheme -> tokens.progressThumbColor
+                  isSeekBarFocused -> BroadcastAmber
+                  else -> Color.White
+                }
+              )
+              .border(1.5.dp, Color(0xFF090A0D), CircleShape),
+        )
+      }
+    }
+
+    Text(
+      text = endLabel,
+      style = MaterialTheme.typography.labelSmall,
+      color =
+        when {
+          isSeekBarFocused -> Color.White
+          richTheme -> tokens.textSecondary
+          else -> BroadcastTextSecondary
+        },
+      fontWeight = if (isSeekBarFocused) FontWeight.Bold else FontWeight.Normal,
+    )
+  }
+}
+
+@Composable
+internal fun BottomRecordActionPill(
   testTag: String,
   label: String,
   isRecording: Boolean,
   focusRequester: FocusRequester?,
   upFocusRequester: FocusRequester? = null,
+  compactIconOnly: Boolean = false,
   onClick: () -> Unit,
   onFocused: () -> Unit,
 ) {
@@ -1003,25 +1076,27 @@ private fun BottomRecordActionPill(
               }
             ),
       )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color =
-          when {
-            isFocused && richTheme -> tokens.cardFocusedInk
-            isFocused && isReceiverTheme -> ReceiverHighlightInk
-            isFocused && !isReceiverTheme -> Color(0xFF090A0D)
-            else -> Color.White
-          },
-        fontWeight = if (isFocused || isRecording) FontWeight.Bold else FontWeight.Medium,
-        maxLines = 1,
-      )
+      if (!compactIconOnly || isFocused || isRecording) {
+        Text(
+          text = label,
+          style = MaterialTheme.typography.labelSmall,
+          color =
+            when {
+              isFocused && richTheme -> tokens.cardFocusedInk
+              isFocused && isReceiverTheme -> ReceiverHighlightInk
+              isFocused && !isReceiverTheme -> Color(0xFF090A0D)
+              else -> Color.White
+            },
+          fontWeight = if (isFocused || isRecording) FontWeight.Bold else FontWeight.Medium,
+          maxLines = 1,
+        )
+      }
     }
   }
 }
 
 @Composable
-private fun BottomActionPill(
+internal fun BottomActionPill(
   testTag: String,
   iconPainter: Painter,
   label: String,
@@ -1029,6 +1104,7 @@ private fun BottomActionPill(
   highlightTint: Color = Color.White,
   focusRequester: FocusRequester?,
   upFocusRequester: FocusRequester? = null,
+  compactIconOnly: Boolean = false,
   onClick: () -> Unit,
   onFocused: () -> Unit,
 ) {
@@ -1099,7 +1175,11 @@ private fun BottomActionPill(
         .testTag(testTag),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      modifier =
+        Modifier.padding(
+          horizontal = if (compactIconOnly && !isFocused) 12.dp else 10.dp,
+          vertical = 8.dp,
+        ),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -1116,19 +1196,21 @@ private fun BottomActionPill(
           },
         modifier = Modifier.size(16.dp),
       )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color =
-          when {
-            isFocused && richTheme -> tokens.cardFocusedInk
-            isFocused && isReceiverTheme -> ReceiverHighlightInk
-            isFocused && !isReceiverTheme -> Color(0xFF090A0D)
-            else -> Color.White
-          },
-        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
-        maxLines = 1,
-      )
+      if (!compactIconOnly || isFocused) {
+        Text(
+          text = label,
+          style = MaterialTheme.typography.labelSmall,
+          color =
+            when {
+              isFocused && richTheme -> tokens.cardFocusedInk
+              isFocused && isReceiverTheme -> ReceiverHighlightInk
+              isFocused && !isReceiverTheme -> Color(0xFF090A0D)
+              else -> Color.White
+            },
+          fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
+          maxLines = 1,
+        )
+      }
     }
   }
 }

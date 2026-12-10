@@ -468,7 +468,8 @@ class PlaylistRepository(private val context: Context) {
             if (cin != null) {
               CinemaThemeStylePreferences(
                 accentVariant = CinemaAccentVariant.fromKey(cin.optString("accent", "")),
-                glassOpacity = ThemeGlassOpacity.fromKey(cin.optString("opacity", ThemeGlassOpacity.DEEP.key)),
+                glassOpacity = ThemeGlassOpacity.fromKey(cin.optString("opacity", ThemeGlassOpacity.BALANCED.key)),
+                infoBarSize = com.example.model.ThemeInfoBarSize.fromKey(cin.optString("infoBarSize", "")),
                 showGoldShimmer = cin.optBoolean("shimmer", true),
                 fontScale = ThemeFontScale.fromKey(cin.optString("fontScale", "")),
               )
@@ -479,6 +480,8 @@ class PlaylistRepository(private val context: Context) {
             if (neo != null) {
               NeonThemeStylePreferences(
                 paletteVariant = NeonPaletteVariant.fromKey(neo.optString("palette", "")),
+                glassOpacity = ThemeGlassOpacity.fromKey(neo.optString("opacity", ThemeGlassOpacity.BALANCED.key)),
+                infoBarSize = com.example.model.ThemeInfoBarSize.fromKey(neo.optString("infoBarSize", "")),
                 angularGeometry = neo.optBoolean("angular", true),
                 showNeonGlow = neo.optBoolean("glow", true),
                 fontScale = ThemeFontScale.fromKey(neo.optString("fontScale", "")),
@@ -490,7 +493,8 @@ class PlaylistRepository(private val context: Context) {
             if (aur != null) {
               AuroraThemeStylePreferences(
                 tintVariant = AuroraTintVariant.fromKey(aur.optString("tint", "")),
-                glassOpacity = ThemeGlassOpacity.fromKey(aur.optString("opacity", ThemeGlassOpacity.BALANCED.key)),
+                glassOpacity = ThemeGlassOpacity.fromKey(aur.optString("opacity", ThemeGlassOpacity.AIRY.key)),
+                infoBarSize = com.example.model.ThemeInfoBarSize.fromKey(aur.optString("infoBarSize", "")),
                 pillShapes = aur.optBoolean("pills", true),
                 fontScale = ThemeFontScale.fromKey(aur.optString("fontScale", "")),
               )
@@ -513,6 +517,7 @@ class PlaylistRepository(private val context: Context) {
             JSONObject().apply {
               put("accent", styles.cinema.accentVariant.key)
               put("opacity", styles.cinema.glassOpacity.key)
+              put("infoBarSize", styles.cinema.infoBarSize.key)
               put("shimmer", styles.cinema.showGoldShimmer)
               put("fontScale", styles.cinema.fontScale.key)
             },
@@ -521,6 +526,8 @@ class PlaylistRepository(private val context: Context) {
             "neon",
             JSONObject().apply {
               put("palette", styles.neon.paletteVariant.key)
+              put("opacity", styles.neon.glassOpacity.key)
+              put("infoBarSize", styles.neon.infoBarSize.key)
               put("angular", styles.neon.angularGeometry)
               put("glow", styles.neon.showNeonGlow)
               put("fontScale", styles.neon.fontScale.key)
@@ -531,6 +538,7 @@ class PlaylistRepository(private val context: Context) {
             JSONObject().apply {
               put("tint", styles.aurora.tintVariant.key)
               put("opacity", styles.aurora.glassOpacity.key)
+              put("infoBarSize", styles.aurora.infoBarSize.key)
               put("pills", styles.aurora.pillShapes)
               put("fontScale", styles.aurora.fontScale.key)
             },

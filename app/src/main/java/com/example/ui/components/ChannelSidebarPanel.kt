@@ -130,6 +130,7 @@ import com.example.ui.theme.LocalAppThemeMode
 import com.example.ui.theme.LocalAppThemeTokens
 import com.example.ui.theme.LocalReceiverThemeStyle
 import com.example.ui.theme.ThemeActiveIndicatorStyle
+import com.example.ui.theme.ThemeChannelListLayout
 import com.example.ui.theme.ReceiverAccentGold
 import com.example.ui.theme.ReceiverBadgeBg
 import com.example.ui.theme.ReceiverBadgeBorder
@@ -189,7 +190,108 @@ fun ChannelSidebarPanel(
 
   val strings = LocalAppStrings.current
   val language = LocalAppLanguage.current
+  val tokens = LocalAppThemeTokens.current
   val displayedChannels = state.sidebarChannels
+
+  if (tokens.channelListLayout == ThemeChannelListLayout.AURORA_CAROUSEL_DOCK) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+      val isCompactPhone = maxWidth < 600.dp
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        if (isCompactPhone) {
+          val compactPanelWidth = (maxWidth * 0.86f).coerceIn(260.dp, 360.dp)
+          if (drawerVisible) {
+            CompositionLocalProvider(LocalLayoutDirection provides language.layoutDirection) {
+              PlaylistCategoryDrawer(
+                playlists = state.playlistSources,
+                activePlaylistId = state.activePlaylistId,
+                categories = state.availableCategories,
+                selectedCategory = state.selectedCategory,
+                drawerFocusRequester = drawerFocusRequester,
+                channelListFocusRequester = activeChannelFocusRequester,
+                showCompactBackButton = true,
+                onSelectPlaylist = onSelectPlaylist,
+                onSelectCategory = onSelectCategory,
+                onStepBackToChannels = onStepBackToChannels,
+                onOpenSettings = onOpenSettings,
+                onUserInteraction = onUserInteraction,
+                modifier = Modifier.align(Alignment.CenterStart).widthIn(min = compactPanelWidth, max = compactPanelWidth),
+              )
+            }
+          } else {
+            CompositionLocalProvider(LocalLayoutDirection provides language.layoutDirection) {
+              AuroraCarouselChannelDock(
+                displayedChannels = displayedChannels,
+                state = state,
+                listState = listState,
+                activeChannelFocusRequester = activeChannelFocusRequester,
+                programTitleProvider = programTitleProvider,
+                timeshiftProgramsProvider = timeshiftProgramsProvider,
+                onSelectChannelId = onSelectChannelId,
+                onPlayTimeshiftProgram = onPlayTimeshiftProgram,
+                onPlayRecording = onPlayRecording,
+                onDeleteRecording = onDeleteRecording,
+                onSecondDpadLeft = onSecondDpadLeft,
+                onCloseSidebar = onCloseSidebar,
+                onSelectCategory = onSelectCategory,
+                onOpenSettings = onOpenSettings,
+                onUserInteraction = onUserInteraction,
+                modifier = Modifier.align(Alignment.BottomCenter),
+              )
+            }
+          }
+        } else {
+          AnimatedVisibility(
+            visible = drawerVisible,
+            enter = slideInHorizontally(tween(110), initialOffsetX = { -it }) + fadeIn(tween(110)),
+            exit = slideOutHorizontally(tween(90), targetOffsetX = { -it }) + fadeOut(tween(90)),
+            modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight(),
+          ) {
+            CompositionLocalProvider(LocalLayoutDirection provides language.layoutDirection) {
+              PlaylistCategoryDrawer(
+                playlists = state.playlistSources,
+                activePlaylistId = state.activePlaylistId,
+                categories = state.availableCategories,
+                selectedCategory = state.selectedCategory,
+                drawerFocusRequester = drawerFocusRequester,
+                channelListFocusRequester = activeChannelFocusRequester,
+                showCompactBackButton = false,
+                onSelectPlaylist = onSelectPlaylist,
+                onSelectCategory = onSelectCategory,
+                onStepBackToChannels = onStepBackToChannels,
+                onOpenSettings = onOpenSettings,
+                onUserInteraction = onUserInteraction,
+              )
+            }
+          }
+
+          CompositionLocalProvider(LocalLayoutDirection provides language.layoutDirection) {
+            AuroraCarouselChannelDock(
+              displayedChannels = displayedChannels,
+              state = state,
+              listState = listState,
+              activeChannelFocusRequester = activeChannelFocusRequester,
+              programTitleProvider = programTitleProvider,
+              timeshiftProgramsProvider = timeshiftProgramsProvider,
+              onSelectChannelId = onSelectChannelId,
+              onPlayTimeshiftProgram = onPlayTimeshiftProgram,
+              onPlayRecording = onPlayRecording,
+              onDeleteRecording = onDeleteRecording,
+              onSecondDpadLeft = onSecondDpadLeft,
+              onCloseSidebar = onCloseSidebar,
+              onSelectCategory = onSelectCategory,
+              onOpenSettings = onOpenSettings,
+              onUserInteraction = onUserInteraction,
+              modifier =
+                Modifier
+                  .align(Alignment.BottomCenter)
+                  .padding(start = if (drawerVisible) 280.dp else 0.dp),
+            )
+          }
+        }
+      }
+    }
+    return
+  }
 
   BoxWithConstraints(modifier = modifier.fillMaxHeight()) {
     val isCompactPhone = maxWidth < 600.dp
@@ -213,6 +315,25 @@ fun ChannelSidebarPanel(
               onSelectPlaylist = onSelectPlaylist,
               onSelectCategory = onSelectCategory,
               onStepBackToChannels = onStepBackToChannels,
+              onOpenSettings = onOpenSettings,
+              onUserInteraction = onUserInteraction,
+              modifier = Modifier.widthIn(min = compactPanelWidth, max = compactPanelWidth),
+            )
+          } else if (tokens.isRichCustomTheme) {
+            RichThemedChannelBrowser(
+              displayedChannels = displayedChannels,
+              state = state,
+              listState = listState,
+              activeChannelFocusRequester = activeChannelFocusRequester,
+              programTitleProvider = programTitleProvider,
+              timeshiftProgramsProvider = timeshiftProgramsProvider,
+              onSelectChannelId = onSelectChannelId,
+              onPlayTimeshiftProgram = onPlayTimeshiftProgram,
+              onPlayRecording = onPlayRecording,
+              onDeleteRecording = onDeleteRecording,
+              onSecondDpadLeft = onSecondDpadLeft,
+              onCloseSidebar = onCloseSidebar,
+              onSelectCategory = onSelectCategory,
               onOpenSettings = onOpenSettings,
               onUserInteraction = onUserInteraction,
               modifier = Modifier.widthIn(min = compactPanelWidth, max = compactPanelWidth),
@@ -270,33 +391,59 @@ fun ChannelSidebarPanel(
             }
           }
 
-          // Clean Primary Vertical Channel List (1st DPAD_LEFT)
+          // Clean Primary Vertical Channel List (1st DPAD_LEFT) or Radical Rich Theme Browser
           val isReceiverPanel = LocalAppThemeMode.current == AppThemeMode.RECEIVER
           CompositionLocalProvider(LocalLayoutDirection provides language.layoutDirection) {
-            ChannelListColumn(
-              displayedChannels = displayedChannels,
-              state = state,
-              listState = listState,
-              activeChannelFocusRequester = activeChannelFocusRequester,
-              programTitleProvider = programTitleProvider,
-              timeshiftProgramsProvider = timeshiftProgramsProvider,
-              showCompactHeader = false,
-              onSelectChannelId = onSelectChannelId,
-              onPlayTimeshiftProgram = onPlayTimeshiftProgram,
-              onPlayRecording = onPlayRecording,
-              onDeleteRecording = onDeleteRecording,
-              onSecondDpadLeft = onSecondDpadLeft,
-              onCloseSidebar = onCloseSidebar,
-              onSelectCategory = onSelectCategory,
-              onSelectCategoryFromHeader = onSelectCategoryFromHeader,
-              onOpenSettings = onOpenSettings,
-              onUserInteraction = onUserInteraction,
-              modifier =
-                Modifier.widthIn(
-                  min = if (isReceiverPanel) 320.dp else 290.dp,
-                  max = if (isReceiverPanel) 392.dp else 352.dp,
-                ),
-            )
+            if (tokens.isRichCustomTheme) {
+              val richPanelModifier =
+                when (tokens.channelListLayout) {
+                  ThemeChannelListLayout.NEON_CYBER_GRID -> Modifier.widthIn(min = 470.dp, max = 590.dp)
+                  else -> Modifier.widthIn(min = 380.dp, max = 490.dp)
+                }
+              RichThemedChannelBrowser(
+                displayedChannels = displayedChannels,
+                state = state,
+                listState = listState,
+                activeChannelFocusRequester = activeChannelFocusRequester,
+                programTitleProvider = programTitleProvider,
+                timeshiftProgramsProvider = timeshiftProgramsProvider,
+                onSelectChannelId = onSelectChannelId,
+                onPlayTimeshiftProgram = onPlayTimeshiftProgram,
+                onPlayRecording = onPlayRecording,
+                onDeleteRecording = onDeleteRecording,
+                onSecondDpadLeft = onSecondDpadLeft,
+                onCloseSidebar = onCloseSidebar,
+                onSelectCategory = onSelectCategory,
+                onOpenSettings = onOpenSettings,
+                onUserInteraction = onUserInteraction,
+                modifier = richPanelModifier,
+              )
+            } else {
+              ChannelListColumn(
+                displayedChannels = displayedChannels,
+                state = state,
+                listState = listState,
+                activeChannelFocusRequester = activeChannelFocusRequester,
+                programTitleProvider = programTitleProvider,
+                timeshiftProgramsProvider = timeshiftProgramsProvider,
+                showCompactHeader = false,
+                onSelectChannelId = onSelectChannelId,
+                onPlayTimeshiftProgram = onPlayTimeshiftProgram,
+                onPlayRecording = onPlayRecording,
+                onDeleteRecording = onDeleteRecording,
+                onSecondDpadLeft = onSecondDpadLeft,
+                onCloseSidebar = onCloseSidebar,
+                onSelectCategory = onSelectCategory,
+                onSelectCategoryFromHeader = onSelectCategoryFromHeader,
+                onOpenSettings = onOpenSettings,
+                onUserInteraction = onUserInteraction,
+                modifier =
+                  Modifier.widthIn(
+                    min = if (isReceiverPanel) 320.dp else 290.dp,
+                    max = if (isReceiverPanel) 392.dp else 352.dp,
+                  ),
+              )
+            }
           }
         }
       }
@@ -1138,7 +1285,7 @@ private fun ChannelListColumn(
 }
 
 @Composable
-private fun TimeshiftProgramsPickerContent(
+internal fun TimeshiftProgramsPickerContent(
   channel: Channel,
   programs: List<EpgProgram>,
   state: MubasherUiState,
@@ -1391,7 +1538,7 @@ private fun TimeshiftProgramsPickerContent(
 }
 
 @Composable
-private fun SidebarActionChipButton(
+internal fun SidebarActionChipButton(
   label: String,
   focusRequester: FocusRequester?,
   onClick: () -> Unit,
@@ -1400,6 +1547,7 @@ private fun SidebarActionChipButton(
   onUp: (() -> Unit)? = null,
   testTag: String,
   highlighted: Boolean = false,
+  modifier: Modifier = Modifier,
 ) {
   val tokens = LocalAppThemeTokens.current
   val isRichTheme = tokens.isRichCustomTheme
@@ -1429,7 +1577,7 @@ private fun SidebarActionChipButton(
           },
       ),
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
         .minimumInteractiveComponentSize()
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -1481,7 +1629,7 @@ private fun SidebarActionChipButton(
 }
 
 @Composable
-private fun RecordingsSidebarContent(
+internal fun RecordingsSidebarContent(
   state: MubasherUiState,
   activeChannelFocusRequester: FocusRequester,
   onPlayRecording: (RecordingItem) -> Unit,
@@ -1965,7 +2113,7 @@ private fun RecordingsSidebarContent(
   }
 }
 
-private fun categoryLabel(category: String, strings: com.example.i18n.AppStrings): String =
+internal fun categoryLabel(category: String, strings: com.example.i18n.AppStrings): String =
   when (category) {
     CategoryKeys.ALL -> strings.allChannelsCategory
     CategoryKeys.FAVORITES -> strings.favoritesCategory
@@ -2581,7 +2729,7 @@ private fun CleanNexTvChannelRow(
 }
 
 @Composable
-private fun PlaylistCategoryDrawer(
+internal fun PlaylistCategoryDrawer(
   playlists: List<PlaylistSource>,
   activePlaylistId: String,
   categories: List<String>,
