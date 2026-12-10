@@ -297,7 +297,7 @@ fun SettingsScreenOverlay(
               modifier = Modifier.testTag("settings_version_badge"),
             ) {
               Text(
-                text = "v${BuildConfig.VERSION_NAME}",
+                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.labelMedium,
                 color = if (tokens.isRichCustomTheme) tokens.accentPrimary else BroadcastOrange,
                 fontWeight = FontWeight.Bold,

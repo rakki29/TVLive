@@ -823,7 +823,7 @@ internal fun InAppUpdateCard(
       fontWeight = FontWeight.Bold,
     )
     Text(
-      text = strings.versionLabel(BuildConfig.VERSION_NAME),
+      text = strings.versionLabel("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"),
       style = MaterialTheme.typography.bodyMedium,
       color = BroadcastOrange,
       fontWeight = FontWeight.SemiBold,
