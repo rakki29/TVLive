@@ -52,6 +52,12 @@ object AppConstants {
   const val KEY_SHOW_PLAYER_TOP_ICONS = "show_player_top_icons"
   const val KEY_SAVE_LOGOS_LOCALLY = "save_logos_locally"
   const val KEY_APP_THEME_MODE = "app_theme_mode"
+  const val KEY_RECEIVER_CHANNEL_NAME_SIZE_SP = "receiver_channel_name_size_sp"
+  const val KEY_RECEIVER_CHANNEL_NAME_COLOR_ARGB = "receiver_channel_name_color_argb"
+  const val KEY_RECEIVER_EPG_SIZE_SP = "receiver_epg_size_sp"
+  const val KEY_RECEIVER_EPG_COLOR_ARGB = "receiver_epg_color_argb"
+  const val KEY_RECEIVER_HIGHLIGHT_SIZE_SP = "receiver_highlight_size_sp"
+  const val KEY_RECEIVER_HIGHLIGHT_COLOR_ARGB = "receiver_highlight_color_argb"
 
   const val STREAM_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

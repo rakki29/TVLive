@@ -109,3 +109,55 @@ enum class AppThemeMode(val key: String) {
       entries.firstOrNull { it.key == raw } ?: DEFAULT
   }
 }
+
+data class ReceiverThemeStylePreferences(
+  val channelNameSizeSp: Int = DEFAULT_CHANNEL_NAME_SIZE_SP,
+  val channelNameColorArgb: Long = DEFAULT_CHANNEL_NAME_COLOR_ARGB,
+  val epgSizeSp: Int = DEFAULT_EPG_SIZE_SP,
+  val epgColorArgb: Long = DEFAULT_EPG_COLOR_ARGB,
+  val highlightNameSizeSp: Int = DEFAULT_HIGHLIGHT_NAME_SIZE_SP,
+  val highlightTextColorArgb: Long = DEFAULT_HIGHLIGHT_TEXT_COLOR_ARGB,
+) {
+  companion object {
+    const val DEFAULT_CHANNEL_NAME_SIZE_SP = 17
+    const val DEFAULT_CHANNEL_NAME_COLOR_ARGB = 0xFFFFFFFFL
+    const val DEFAULT_EPG_SIZE_SP = 12
+    const val DEFAULT_EPG_COLOR_ARGB = 0xFFAEB8C9L
+    const val DEFAULT_HIGHLIGHT_NAME_SIZE_SP = 18
+    const val DEFAULT_HIGHLIGHT_TEXT_COLOR_ARGB = 0xFF04142BL
+
+    val CHANNEL_NAME_SIZE_OPTIONS = listOf(14, 16, 17, 19, 21)
+    val EPG_SIZE_OPTIONS = listOf(10, 11, 12, 14, 15)
+    val HIGHLIGHT_NAME_SIZE_OPTIONS = listOf(16, 18, 19, 21, 23)
+
+    val CHANNEL_NAME_COLOR_OPTIONS =
+      listOf(
+        0xFFFFFFFFL, // Crisp White
+        0xFFE2E8F0L, // Cool Silver
+        0xFFFFD54FL, // Gold Amber
+        0xFF47E5FFL, // Electric Cyan
+        0xFF4ADE80L, // Emerald Green
+        0xFFFF6B6BL, // Coral Red
+      )
+
+    val EPG_COLOR_OPTIONS =
+      listOf(
+        0xFFAEB8C9L, // Slate Gray (Default)
+        0xFFFFFFFFL, // White
+        0xFFFFD54FL, // Gold Amber
+        0xFF7CE8FFL, // Ice Cyan
+        0xFF86EFACL, // Mint Green
+        0xFFFDA4AFL, // Soft Rose
+      )
+
+    val HIGHLIGHT_COLOR_OPTIONS =
+      listOf(
+        0xFF04142BL, // Deep Navy (Default)
+        0xFF000000L, // Pure Black
+        0xFF0F172AL, // Charcoal Ink
+        0xFFFFFFFFL, // White
+        0xFFFFD54FL, // Gold Amber
+        0xFFFF3B30L, // Vivid Red
+      )
+  }
+}

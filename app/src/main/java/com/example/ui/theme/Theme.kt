@@ -7,8 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.example.model.AppThemeMode
+import com.example.model.ReceiverThemeStylePreferences
 
 val LocalAppThemeMode = compositionLocalOf { AppThemeMode.DEFAULT }
+val LocalReceiverThemeStyle = compositionLocalOf { ReceiverThemeStylePreferences() }
 
 private val MubasherDarkColorScheme =
   darkColorScheme(
@@ -47,6 +49,7 @@ private val ReceiverBlueColorScheme =
 @Composable
 fun MubasherTvTheme(
   themeMode: AppThemeMode = AppThemeMode.DEFAULT,
+  receiverThemeStyle: ReceiverThemeStylePreferences = ReceiverThemeStylePreferences(),
   content: @Composable () -> Unit,
 ) {
   val scheme =
@@ -54,7 +57,10 @@ fun MubasherTvTheme(
       AppThemeMode.DEFAULT -> MubasherDarkColorScheme
       AppThemeMode.RECEIVER -> ReceiverBlueColorScheme
     }
-  CompositionLocalProvider(LocalAppThemeMode provides themeMode) {
+  CompositionLocalProvider(
+    LocalAppThemeMode provides themeMode,
+    LocalReceiverThemeStyle provides receiverThemeStyle,
+  ) {
     MaterialTheme(
       colorScheme = scheme,
       typography = MubasherTypography,

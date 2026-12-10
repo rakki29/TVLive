@@ -46,6 +46,7 @@ fun ChannelLogoBadge(
   isCircular: Boolean = false,
   isHighlighted: Boolean = false,
   borderColorOverride: Color? = null,
+  transparentBackground: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val strings = LocalAppStrings.current
@@ -73,14 +74,23 @@ fun ChannelLogoBadge(
         .build()
     }
 
-  Box(
-    modifier =
+  val containerModifier =
+    if (transparentBackground) {
+      modifier
+        .size(width = width, height = height)
+        .clip(shape)
+        .padding(innerPadding)
+    } else {
       modifier
         .size(width = width, height = height)
         .clip(shape)
         .background(Color.White)
         .border(if (isHighlighted) 2.dp else 1.dp, borderColor, shape)
-        .padding(innerPadding),
+        .padding(innerPadding)
+    }
+
+  Box(
+    modifier = containerModifier,
     contentAlignment = Alignment.Center,
   ) {
     if (logoUrl.isNotBlank() && !loadFailed) {
@@ -98,7 +108,10 @@ fun ChannelLogoBadge(
           Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(if (isCircular) 8.dp else (cornerRadius - 2.dp).coerceAtLeast(3.dp)))
-            .background(BroadcastSurfaceElevated),
+            .background(
+              if (transparentBackground) Color.White.copy(alpha = 0.10f)
+              else BroadcastSurfaceElevated
+            ),
         contentAlignment = Alignment.Center,
       ) {
         Text(

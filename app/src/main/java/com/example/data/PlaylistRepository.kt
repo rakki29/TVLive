@@ -15,6 +15,7 @@ import com.example.model.EpgTimeZoneMode
 import com.example.model.OkButtonAction
 import com.example.model.PlaylistData
 import com.example.model.PlaylistSource
+import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.RemotePreferences
 import com.example.network.ChannelSourceOverride
 import com.example.network.DohProvider
@@ -50,6 +51,7 @@ class PlaylistRepository(private val context: Context) {
     val networkPreferences: NetworkPreferences,
     val epgTimeZoneMode: EpgTimeZoneMode = EpgTimeZoneMode.MOROCCO,
     val themeMode: com.example.model.AppThemeMode = com.example.model.AppThemeMode.DEFAULT,
+    val receiverThemeStyle: ReceiverThemeStylePreferences = ReceiverThemeStylePreferences(),
     val playlistSources: List<PlaylistSource>,
     val activeSource: PlaylistSource,
     val playlistData: PlaylistData,
@@ -383,6 +385,61 @@ class PlaylistRepository(private val context: Context) {
       prefs.edit().putString(AppConstants.KEY_APP_THEME_MODE, mode.key).apply()
     } catch (t: Throwable) {
       AppLogger.logError("saveThemeMode", t)
+    }
+  }
+
+  fun getReceiverThemeStyle(): ReceiverThemeStylePreferences =
+    try {
+      ReceiverThemeStylePreferences(
+        channelNameSizeSp =
+          prefs.getInt(
+            AppConstants.KEY_RECEIVER_CHANNEL_NAME_SIZE_SP,
+            ReceiverThemeStylePreferences.DEFAULT_CHANNEL_NAME_SIZE_SP,
+          ).coerceIn(12, 26),
+        channelNameColorArgb =
+          prefs.getLong(
+            AppConstants.KEY_RECEIVER_CHANNEL_NAME_COLOR_ARGB,
+            ReceiverThemeStylePreferences.DEFAULT_CHANNEL_NAME_COLOR_ARGB,
+          ),
+        epgSizeSp =
+          prefs.getInt(
+            AppConstants.KEY_RECEIVER_EPG_SIZE_SP,
+            ReceiverThemeStylePreferences.DEFAULT_EPG_SIZE_SP,
+          ).coerceIn(9, 20),
+        epgColorArgb =
+          prefs.getLong(
+            AppConstants.KEY_RECEIVER_EPG_COLOR_ARGB,
+            ReceiverThemeStylePreferences.DEFAULT_EPG_COLOR_ARGB,
+          ),
+        highlightNameSizeSp =
+          prefs.getInt(
+            AppConstants.KEY_RECEIVER_HIGHLIGHT_SIZE_SP,
+            ReceiverThemeStylePreferences.DEFAULT_HIGHLIGHT_NAME_SIZE_SP,
+          ).coerceIn(13, 28),
+        highlightTextColorArgb =
+          prefs.getLong(
+            AppConstants.KEY_RECEIVER_HIGHLIGHT_COLOR_ARGB,
+            ReceiverThemeStylePreferences.DEFAULT_HIGHLIGHT_TEXT_COLOR_ARGB,
+          ),
+      )
+    } catch (t: Throwable) {
+      AppLogger.logError("getReceiverThemeStyle", t)
+      ReceiverThemeStylePreferences()
+    }
+
+  fun saveReceiverThemeStyle(style: ReceiverThemeStylePreferences) {
+    try {
+      prefs
+        .edit()
+        .putInt(AppConstants.KEY_RECEIVER_CHANNEL_NAME_SIZE_SP, style.channelNameSizeSp.coerceIn(12, 26))
+        .putLong(AppConstants.KEY_RECEIVER_CHANNEL_NAME_COLOR_ARGB, style.channelNameColorArgb)
+        .putInt(AppConstants.KEY_RECEIVER_EPG_SIZE_SP, style.epgSizeSp.coerceIn(9, 20))
+        .putLong(AppConstants.KEY_RECEIVER_EPG_COLOR_ARGB, style.epgColorArgb)
+        .putInt(AppConstants.KEY_RECEIVER_HIGHLIGHT_SIZE_SP, style.highlightNameSizeSp.coerceIn(13, 28))
+        .putLong(AppConstants.KEY_RECEIVER_HIGHLIGHT_COLOR_ARGB, style.highlightTextColorArgb)
+        .apply()
+    } catch (t: Throwable) {
+      AppLogger.logError("saveReceiverThemeStyle", t)
     }
   }
 
@@ -842,6 +899,7 @@ class PlaylistRepository(private val context: Context) {
       val networkPrefs = getNetworkPreferences()
       val epgTimeZoneMode = getEpgTimeZoneMode()
       val themeMode = getThemeMode()
+      val receiverThemeStyle = getReceiverThemeStyle()
       NetworkRuntimeConfig.update(networkPrefs)
       com.example.player.FranceTntStreamResolver.onRememberedUrlsChanged = { updatedMap ->
         saveRememberedFranceUrls(updatedMap)
@@ -859,6 +917,7 @@ class PlaylistRepository(private val context: Context) {
         networkPreferences = networkPrefs,
         epgTimeZoneMode = epgTimeZoneMode,
         themeMode = themeMode,
+        receiverThemeStyle = receiverThemeStyle,
         playlistSources = sources,
         activeSource = activeSource,
         playlistData = playlist,

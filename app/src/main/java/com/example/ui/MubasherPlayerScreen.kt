@@ -508,6 +508,8 @@ fun MubasherPlayerScreen(
         onUpdateShowPlayerTopIcons = { show -> viewModel.updateShowPlayerTopIcons(show) },
         onUpdateUiFocusSound = { enabled -> viewModel.updateUiFocusSound(enabled) },
         onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
+        onUpdateReceiverThemeStyle = { style -> viewModel.updateReceiverThemeStyle(style) },
+        onResetReceiverThemeStyle = { viewModel.resetReceiverThemeStyle() },
         onToggleSaveLogosLocally = { enabled -> viewModel.setSaveLogosLocally(enabled) },
         onCacheLogosNow = { viewModel.cacheAllChannelLogosNow() },
         onClearCachedLogos = { viewModel.clearCachedChannelLogos() },

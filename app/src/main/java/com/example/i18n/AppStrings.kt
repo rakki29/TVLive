@@ -307,6 +307,14 @@ interface AppStrings {
   val playerThemeDesc: String
   val themeDefaultLabel: String
   val themeReceiverLabel: String
+  val themeCustomizeTitle: String
+  val themeCustomizeChannelNameLabel: String
+  val themeCustomizeEpgLabel: String
+  val themeCustomizeHighlightLabel: String
+  val themeFontSizeLabel: String
+  val themeFontColorLabel: String
+  val themePreviewLabel: String
+  val themeResetButton: String
 }
 
 object AppStringsProvider {
@@ -643,6 +651,14 @@ private object EnglishStrings : AppStrings {
   override val playerThemeDesc = "Keep the classic dark layout (Default) or switch to Satellite Receiver (Parabole) blue theme."
   override val themeDefaultLabel = "Default (Dark)"
   override val themeReceiverLabel = "Satellite Receiver (Parabole)"
+  override val themeCustomizeTitle = "Receiver Font & Color Settings"
+  override val themeCustomizeChannelNameLabel = "Channel Names"
+  override val themeCustomizeEpgLabel = "EPG Program"
+  override val themeCustomizeHighlightLabel = "Under Highlight"
+  override val themeFontSizeLabel = "Font Size"
+  override val themeFontColorLabel = "Color"
+  override val themePreviewLabel = "Live Preview"
+  override val themeResetButton = "Reset Defaults"
 }
 
 private object ArabicStrings : AppStrings {
@@ -967,6 +983,14 @@ private object ArabicStrings : AppStrings {
   override val playerThemeDesc = "احتفظ بالمظهر الافتراضي الداكن أو فعّل ثيم ريسيبتور البرابول الأزرق بدون علامات السينيال."
   override val themeDefaultLabel = "الافتراضي (Default)"
   override val themeReceiverLabel = "ريسيبتور برابول (Parabole)"
+  override val themeCustomizeTitle = "إعدادات الخط والألوان لهذا الثيم"
+  override val themeCustomizeChannelNameLabel = "أسماء القنوات"
+  override val themeCustomizeEpgLabel = "دليل البرامج (EPG)"
+  override val themeCustomizeHighlightLabel = "تحت التظليل"
+  override val themeFontSizeLabel = "حجم الخط"
+  override val themeFontColorLabel = "لون الخط"
+  override val themePreviewLabel = "معاينة مباشرة"
+  override val themeResetButton = "إعادة الافتراضي"
 }
 
 private object FrenchStrings : AppStrings {
@@ -1291,4 +1315,12 @@ private object FrenchStrings : AppStrings {
   override val playerThemeDesc = "Garder l'interface sombre par défaut ou choisir le thème Récepteur Satellite (Parabole)."
   override val themeDefaultLabel = "Par défaut (Sombre)"
   override val themeReceiverLabel = "Récepteur Satellite (Parabole)"
+  override val themeCustomizeTitle = "Police et couleurs du thème"
+  override val themeCustomizeChannelNameLabel = "Noms des chaînes"
+  override val themeCustomizeEpgLabel = "Programme EPG"
+  override val themeCustomizeHighlightLabel = "Sous la sélection"
+  override val themeFontSizeLabel = "Taille"
+  override val themeFontColorLabel = "Couleur"
+  override val themePreviewLabel = "Aperçu en direct"
+  override val themeResetButton = "Réinitialiser"
 }

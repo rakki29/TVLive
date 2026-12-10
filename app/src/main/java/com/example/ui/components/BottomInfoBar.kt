@@ -253,9 +253,10 @@ fun BottomInfoBar(
                 width = if (isCompact) 68.dp else 92.dp,
                 height = if (isCompact) 46.dp else 60.dp,
                 cornerRadius = 6.dp,
-                innerPadding = 3.dp,
+                innerPadding = 0.dp,
                 isCircular = false,
                 isHighlighted = true,
+                transparentBackground = true,
               )
             } else {
               ChannelLogoBadge(

@@ -127,12 +127,28 @@ class ReceiverThemeAndVavooTest {
     repo.saveThemeMode(AppThemeMode.DEFAULT)
     assertEquals(AppThemeMode.DEFAULT, repo.getThemeMode())
 
+    val customStyle =
+      com.example.model.ReceiverThemeStylePreferences(
+        channelNameSizeSp = 19,
+        channelNameColorArgb = 0xFFFFD54FL,
+        epgSizeSp = 14,
+        epgColorArgb = 0xFF7CE8FFL,
+        highlightNameSizeSp = 21,
+        highlightTextColorArgb = 0xFF000000L,
+      )
+    repo.saveReceiverThemeStyle(customStyle)
+    assertEquals(customStyle, repo.getReceiverThemeStyle())
+
     AppLanguage.entries.forEach { lang ->
       val s = AppStringsProvider.forLanguage(lang)
       assertTrue(s.vavooCategory.isNotBlank())
       assertTrue(s.vavooSubGeneral.isNotBlank())
       assertTrue(s.themeDefaultLabel.isNotBlank())
       assertTrue(s.themeReceiverLabel.isNotBlank())
+      assertTrue(s.themeCustomizeTitle.isNotBlank())
+      assertTrue(s.themeCustomizeChannelNameLabel.isNotBlank())
+      assertTrue(s.themeCustomizeEpgLabel.isNotBlank())
+      assertTrue(s.themeCustomizeHighlightLabel.isNotBlank())
     }
   }
 

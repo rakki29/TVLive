@@ -125,6 +125,7 @@ import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeMode
+import com.example.ui.theme.LocalReceiverThemeStyle
 import com.example.ui.theme.ReceiverAccentGold
 import com.example.ui.theme.ReceiverBadgeBg
 import com.example.ui.theme.ReceiverBadgeBorder
@@ -1803,8 +1804,12 @@ private fun CleanNexTvChannelRow(
   modifier: Modifier = Modifier,
 ) {
   val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
+  val receiverStyle = LocalReceiverThemeStyle.current
   var isFocused by remember { mutableStateOf(false) }
   val isReceiverElevated = if (isReceiverTheme) isReceiverElevatedOverride else false
+  val receiverHighlightColor = Color(receiverStyle.highlightTextColorArgb)
+  val receiverNameColor = Color(receiverStyle.channelNameColorArgb)
+  val receiverEpgColor = Color(receiverStyle.epgColorArgb)
 
   val scale by animateFloatAsState(
     targetValue = if (isReceiverElevated) 1.036f else 1f,
@@ -2028,7 +2033,7 @@ private fun CleanNexTvChannelRow(
             Icon(
               imageVector = Icons.Rounded.PlayArrow,
               contentDescription = null,
-              tint = if (isReceiverElevated) ReceiverHighlightInk else ReceiverHeaderArrowBg,
+              tint = if (isReceiverElevated) receiverHighlightColor else ReceiverHeaderArrowBg,
               modifier = Modifier.size(16.dp),
             )
           }
@@ -2036,7 +2041,7 @@ private fun CleanNexTvChannelRow(
         Text(
           text = channelNumber.coerceAtLeast(1).toString().padStart(4, '0'),
           style = MaterialTheme.typography.labelLarge,
-          color = if (isReceiverElevated) ReceiverHighlightInk else Color.White,
+          color = if (isReceiverElevated) receiverHighlightColor else Color.White,
           fontWeight = FontWeight.ExtraBold,
           fontSize = 15.sp,
         )
@@ -2050,10 +2055,10 @@ private fun CleanNexTvChannelRow(
         width = 54.dp,
         height = 36.dp,
         cornerRadius = 4.dp,
-        innerPadding = 2.dp,
+        innerPadding = 0.dp,
         isCircular = false,
         isHighlighted = isReceiverElevated || isSelected,
-        borderColorOverride = if (isReceiverElevated) ReceiverHighlightInk else null,
+        transparentBackground = true,
       )
     } else {
       ChannelLogoBadge(
@@ -2069,12 +2074,17 @@ private fun CleanNexTvChannelRow(
       Text(
         text = channelName,
         style = MaterialTheme.typography.titleMedium,
-        color = if (isReceiverElevated) ReceiverHighlightInk else Color.White,
+        color =
+          when {
+            isReceiverElevated -> receiverHighlightColor
+            isReceiverTheme -> receiverNameColor
+            else -> Color.White
+          },
         fontWeight = if (isReceiverTheme) FontWeight.ExtraBold else FontWeight.Bold,
         fontSize =
           when {
-            isReceiverElevated -> 18.sp
-            isReceiverTheme -> 17.sp
+            isReceiverElevated -> receiverStyle.highlightNameSizeSp.sp
+            isReceiverTheme -> receiverStyle.channelNameSizeSp.sp
             else -> 15.sp
           },
         maxLines = 1,
@@ -2085,11 +2095,14 @@ private fun CleanNexTvChannelRow(
         style = MaterialTheme.typography.bodySmall,
         color =
           when {
-            isReceiverElevated -> ReceiverHighlightSubInk
+            isReceiverElevated -> receiverHighlightColor.copy(alpha = 0.88f)
+            isReceiverTheme -> receiverEpgColor
             isFocused -> Color.White.copy(alpha = 0.96f)
-            isReceiverTheme -> ReceiverTextSecondary
             else -> BroadcastTextSecondary
           },
+        fontSize =
+          if (isReceiverTheme) receiverStyle.epgSizeSp.sp
+          else MaterialTheme.typography.bodySmall.fontSize,
         fontWeight = if (isReceiverElevated) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -2118,7 +2131,7 @@ private fun CleanNexTvChannelRow(
               Icon(
                 painter = painterResource(R.drawable.ic_schedule),
                 contentDescription = timeshiftIconDesc,
-                tint = if (isReceiverElevated) ReceiverHighlightInk else ReceiverAccentGold,
+                tint = if (isReceiverElevated) receiverHighlightColor else ReceiverAccentGold,
                 modifier = Modifier.size(16.dp),
               )
             }
@@ -2129,12 +2142,12 @@ private fun CleanNexTvChannelRow(
             Modifier
               .clip(RoundedCornerShape(4.dp))
               .background(
-                if (isReceiverElevated) ReceiverHighlightInk.copy(alpha = 0.14f)
+                if (isReceiverElevated) receiverHighlightColor.copy(alpha = 0.14f)
                 else ReceiverBadgeBg.copy(alpha = 0.92f)
               )
               .border(
                 1.dp,
-                if (isReceiverElevated) ReceiverHighlightInk else ReceiverBadgeBorder,
+                if (isReceiverElevated) receiverHighlightColor else ReceiverBadgeBorder,
                 RoundedCornerShape(4.dp),
               )
               .padding(horizontal = 5.dp, vertical = 2.dp),
@@ -2142,7 +2155,7 @@ private fun CleanNexTvChannelRow(
           Text(
             text = "HD",
             style = MaterialTheme.typography.labelSmall,
-            color = if (isReceiverElevated) ReceiverHighlightInk else Color.White,
+            color = if (isReceiverElevated) receiverHighlightColor else Color.White,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 10.sp,
           )

@@ -45,7 +45,10 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-      MubasherTvTheme(themeMode = uiState.themeMode) {
+      MubasherTvTheme(
+        themeMode = uiState.themeMode,
+        receiverThemeStyle = uiState.receiverThemeStyle,
+      ) {
         // Single stable BackHandler for system gesture back on phones; never thrashes OnBackPressedDispatcher
         BackHandler(enabled = true) {
           viewModel.handleBackPress()

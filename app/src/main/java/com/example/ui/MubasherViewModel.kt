@@ -21,6 +21,7 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.AppStringsProvider
 import com.example.model.ActiveRecordingState
 import com.example.model.AppThemeMode
+import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.Channel
 import com.example.model.ChannelEpg
 import com.example.model.DailyRecordingRule
@@ -116,6 +117,7 @@ object CategoryKeys {
 data class MubasherUiState(
   val language: AppLanguage = AppLanguage.ENGLISH,
   val themeMode: AppThemeMode = AppThemeMode.DEFAULT,
+  val receiverThemeStyle: ReceiverThemeStylePreferences = ReceiverThemeStylePreferences(),
   val remotePreferences: RemotePreferences = RemotePreferences(),
   val networkPreferences: NetworkPreferences = NetworkPreferences(),
   val epgTimeZoneMode: EpgTimeZoneMode = EpgTimeZoneMode.MOROCCO,
@@ -660,6 +662,7 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
           it.copy(
             language = snapshot.language,
             themeMode = snapshot.themeMode,
+            receiverThemeStyle = snapshot.receiverThemeStyle,
             remotePreferences = snapshot.remotePreferences,
             networkPreferences = snapshot.networkPreferences,
             epgTimeZoneMode = snapshot.epgTimeZoneMode,
@@ -1020,6 +1023,23 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
     repository.saveThemeMode(mode)
     _uiState.update { it.copy(themeMode = mode) }
     AppLogger.log("Theme mode switched to ${mode.key}")
+  }
+
+  fun updateReceiverThemeStyle(updated: ReceiverThemeStylePreferences) {
+    val sanitized =
+      updated.copy(
+        channelNameSizeSp = updated.channelNameSizeSp.coerceIn(12, 26),
+        epgSizeSp = updated.epgSizeSp.coerceIn(9, 20),
+        highlightNameSizeSp = updated.highlightNameSizeSp.coerceIn(13, 28),
+      )
+    repository.saveReceiverThemeStyle(sanitized)
+    _uiState.update { it.copy(receiverThemeStyle = sanitized) }
+  }
+
+  fun resetReceiverThemeStyle() {
+    val defaults = ReceiverThemeStylePreferences()
+    repository.saveReceiverThemeStyle(defaults)
+    _uiState.update { it.copy(receiverThemeStyle = defaults) }
   }
 
   fun updateUpDownAction(action: DpadUpDownAction) {

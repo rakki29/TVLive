@@ -27,11 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -74,6 +76,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
 import com.example.i18n.AppLanguage
@@ -84,6 +87,7 @@ import com.example.model.Channel
 import com.example.model.DpadUpDownAction
 import com.example.model.EpgTimeZoneMode
 import com.example.model.OkButtonAction
+import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.RecordingRetentionPolicy
 import com.example.network.ChannelSourceOverride
 import com.example.network.DohProvider
@@ -106,9 +110,17 @@ import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeMode
+import com.example.ui.theme.ReceiverBadgeBg
+import com.example.ui.theme.ReceiverBadgeBorder
 import com.example.ui.theme.ReceiverBorderBlue
+import com.example.ui.theme.ReceiverHeaderArrowBg
 import com.example.ui.theme.ReceiverPanelBottom
 import com.example.ui.theme.ReceiverPanelTop
+import com.example.ui.theme.ReceiverRowBg
+import com.example.ui.theme.ReceiverRowBgMid
+import com.example.ui.theme.ReceiverRowFocusCenter
+import com.example.ui.theme.ReceiverRowFocusEnd
+import com.example.ui.theme.ReceiverRowFocusStart
 import kotlinx.coroutines.delay
 
 enum class SettingsTab {
@@ -151,6 +163,8 @@ fun SettingsScreenOverlay(
   onUpdateShowPlayerTopIcons: (Boolean) -> Unit = {},
   onUpdateUiFocusSound: (Boolean) -> Unit = {},
   onSelectThemeMode: (AppThemeMode) -> Unit = {},
+  onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit = {},
+  onResetReceiverThemeStyle: () -> Unit = {},
   onToggleSaveLogosLocally: (Boolean) -> Unit = {},
   onCacheLogosNow: () -> Unit = {},
   onClearCachedLogos: () -> Unit = {},
@@ -392,6 +406,8 @@ fun SettingsScreenOverlay(
               onUpdateShowPlayerTopIcons = onUpdateShowPlayerTopIcons,
               onUpdateUiFocusSound = onUpdateUiFocusSound,
               onSelectThemeMode = onSelectThemeMode,
+              onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
+              onResetReceiverThemeStyle = onResetReceiverThemeStyle,
               onToggleSaveLogosLocally = onToggleSaveLogosLocally,
               onCacheLogosNow = onCacheLogosNow,
               onClearCachedLogos = onClearCachedLogos,
@@ -507,6 +523,8 @@ fun SettingsScreenOverlay(
               onUpdateShowPlayerTopIcons = onUpdateShowPlayerTopIcons,
               onUpdateUiFocusSound = onUpdateUiFocusSound,
               onSelectThemeMode = onSelectThemeMode,
+              onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
+              onResetReceiverThemeStyle = onResetReceiverThemeStyle,
               onToggleSaveLogosLocally = onToggleSaveLogosLocally,
               onCacheLogosNow = onCacheLogosNow,
               onClearCachedLogos = onClearCachedLogos,
@@ -568,6 +586,8 @@ private fun SettingsContentContainer(
   onUpdateShowPlayerTopIcons: (Boolean) -> Unit,
   onUpdateUiFocusSound: (Boolean) -> Unit,
   onSelectThemeMode: (AppThemeMode) -> Unit,
+  onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit,
+  onResetReceiverThemeStyle: () -> Unit,
   onToggleSaveLogosLocally: (Boolean) -> Unit,
   onCacheLogosNow: () -> Unit,
   onClearCachedLogos: () -> Unit,
@@ -666,6 +686,8 @@ private fun SettingsContentContainer(
             onUpdateOsdTimeout = onUpdateOsdTimeout,
             onUpdateShowPlayerTopIcons = onUpdateShowPlayerTopIcons,
             onSelectThemeMode = onSelectThemeMode,
+            onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
+            onResetReceiverThemeStyle = onResetReceiverThemeStyle,
           )
         }
 
@@ -1698,9 +1720,12 @@ private fun PlayerSettingsSection(
   onUpdateOsdTimeout: (Int) -> Unit,
   onUpdateShowPlayerTopIcons: (Boolean) -> Unit,
   onSelectThemeMode: (AppThemeMode) -> Unit,
+  onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit,
+  onResetReceiverThemeStyle: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
   val prefs = state.remotePreferences
+  val stylePrefs = state.receiverThemeStyle
 
   Text(
     text = strings.playerSettingsTitle,
@@ -1739,6 +1764,14 @@ private fun PlayerSettingsSection(
       selected = state.themeMode == AppThemeMode.RECEIVER,
       onClick = { onSelectThemeMode(AppThemeMode.RECEIVER) },
       testTag = "theme_mode_receiver",
+    )
+  }
+
+  if (state.themeMode == AppThemeMode.RECEIVER) {
+    ReceiverThemeCustomizationCard(
+      stylePrefs = stylePrefs,
+      onUpdate = onUpdateReceiverThemeStyle,
+      onReset = onResetReceiverThemeStyle,
     )
   }
 
@@ -2096,6 +2129,375 @@ private fun SelectableOptionRow(
 }
 
 
+
+@Composable
+private fun ReceiverThemeCustomizationCard(
+  stylePrefs: ReceiverThemeStylePreferences,
+  onUpdate: (ReceiverThemeStylePreferences) -> Unit,
+  onReset: () -> Unit,
+) {
+  val strings = LocalAppStrings.current
+  val channelNameColor = Color(stylePrefs.channelNameColorArgb)
+  val epgColor = Color(stylePrefs.epgColorArgb)
+  val highlightColor = Color(stylePrefs.highlightTextColorArgb)
+
+  Column(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(BroadcastSurfaceElevated.copy(alpha = 0.65f))
+        .border(1.dp, ReceiverBorderBlue, RoundedCornerShape(16.dp))
+        .padding(14.dp)
+        .testTag("receiver_theme_customization_card"),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        text = strings.themeCustomizeTitle,
+        style = MaterialTheme.typography.titleMedium,
+        color = BroadcastTextPrimary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.weight(1f),
+      )
+      SettingsTvActionButton(
+        label = strings.themeResetButton,
+        onClick = onReset,
+        iconPainter = painterResource(R.drawable.ic_restart_alt),
+        tone = SettingsButtonTone.SECONDARY,
+        modifier = Modifier.testTag("receiver_theme_reset_button"),
+      )
+    }
+
+    // Live Preview Strip (Normal row + Highlighted cyan row)
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(12.dp))
+          .background(Color(0xFF10141D))
+          .border(1.dp, BroadcastBorder, RoundedCornerShape(12.dp))
+          .padding(vertical = 8.dp)
+          .testTag("receiver_theme_live_preview"),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Text(
+        text = strings.themePreviewLabel,
+        style = MaterialTheme.typography.labelSmall,
+        color = BroadcastTextSecondary,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+      )
+      // Normal row preview
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(ReceiverRowBg, ReceiverRowBgMid, Color.Transparent)))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          text = "0061",
+          color = Color.White,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 15.sp,
+        )
+        ChannelLogoBadge(
+          logoUrl = "",
+          channelName = "AK",
+          width = 48.dp,
+          height = 32.dp,
+          cornerRadius = 4.dp,
+          innerPadding = 0.dp,
+          isCircular = false,
+          transparentBackground = true,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Alkass five HD",
+            color = channelNameColor,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = stylePrefs.channelNameSizeSp.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = strings.defaultCurrentProgram,
+            color = epgColor,
+            fontSize = stylePrefs.epgSizeSp.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Box(
+          modifier =
+            Modifier
+              .clip(RoundedCornerShape(4.dp))
+              .background(ReceiverBadgeBg)
+              .border(1.dp, ReceiverBadgeBorder, RoundedCornerShape(4.dp))
+              .padding(horizontal = 5.dp, vertical = 2.dp),
+        ) {
+          Text(
+            text = "HD",
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 10.sp,
+          )
+        }
+      }
+      // Highlighted row preview
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .background(
+              Brush.horizontalGradient(
+                0.0f to Color.Transparent,
+                0.08f to ReceiverRowFocusEnd.copy(alpha = 0.85f),
+                0.24f to ReceiverRowFocusStart,
+                0.52f to ReceiverRowFocusCenter,
+                0.80f to ReceiverRowFocusEnd,
+                0.93f to ReceiverRowFocusEnd.copy(alpha = 0.52f),
+                1.0f to Color.Transparent,
+              )
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.PlayArrow,
+          contentDescription = null,
+          tint = highlightColor,
+          modifier = Modifier.size(16.dp),
+        )
+        Text(
+          text = "0062",
+          color = highlightColor,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 15.sp,
+        )
+        ChannelLogoBadge(
+          logoUrl = "",
+          channelName = "AK",
+          width = 48.dp,
+          height = 32.dp,
+          cornerRadius = 4.dp,
+          innerPadding = 0.dp,
+          isCircular = false,
+          transparentBackground = true,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Alkass six HD",
+            color = highlightColor,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = stylePrefs.highlightNameSizeSp.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = strings.defaultCurrentProgram,
+            color = highlightColor.copy(alpha = 0.88f),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = stylePrefs.epgSizeSp.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Box(
+          modifier =
+            Modifier
+              .clip(RoundedCornerShape(4.dp))
+              .background(highlightColor.copy(alpha = 0.14f))
+              .border(1.dp, highlightColor, RoundedCornerShape(4.dp))
+              .padding(horizontal = 5.dp, vertical = 2.dp),
+        ) {
+          Text(
+            text = "HD",
+            color = highlightColor,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 10.sp,
+          )
+        }
+      }
+    }
+
+    // 1. Channel Name size + color
+    ReceiverStyleAttributeGroup(
+      title = strings.themeCustomizeChannelNameLabel,
+      sizeLabel = strings.themeFontSizeLabel,
+      colorLabel = strings.themeFontColorLabel,
+      sizeOptions = ReceiverThemeStylePreferences.CHANNEL_NAME_SIZE_OPTIONS,
+      selectedSize = stylePrefs.channelNameSizeSp,
+      onSelectSize = { size -> onUpdate(stylePrefs.copy(channelNameSizeSp = size)) },
+      colorOptions = ReceiverThemeStylePreferences.CHANNEL_NAME_COLOR_OPTIONS,
+      selectedColorArgb = stylePrefs.channelNameColorArgb,
+      onSelectColor = { argb -> onUpdate(stylePrefs.copy(channelNameColorArgb = argb)) },
+      tagPrefix = "receiver_channel_name",
+    )
+
+    HorizontalDivider(color = BroadcastBorder.copy(alpha = 0.6f))
+
+    // 2. EPG size + color
+    ReceiverStyleAttributeGroup(
+      title = strings.themeCustomizeEpgLabel,
+      sizeLabel = strings.themeFontSizeLabel,
+      colorLabel = strings.themeFontColorLabel,
+      sizeOptions = ReceiverThemeStylePreferences.EPG_SIZE_OPTIONS,
+      selectedSize = stylePrefs.epgSizeSp,
+      onSelectSize = { size -> onUpdate(stylePrefs.copy(epgSizeSp = size)) },
+      colorOptions = ReceiverThemeStylePreferences.EPG_COLOR_OPTIONS,
+      selectedColorArgb = stylePrefs.epgColorArgb,
+      onSelectColor = { argb -> onUpdate(stylePrefs.copy(epgColorArgb = argb)) },
+      tagPrefix = "receiver_epg",
+    )
+
+    HorizontalDivider(color = BroadcastBorder.copy(alpha = 0.6f))
+
+    // 3. Highlighted row size + color
+    ReceiverStyleAttributeGroup(
+      title = strings.themeCustomizeHighlightLabel,
+      sizeLabel = strings.themeFontSizeLabel,
+      colorLabel = strings.themeFontColorLabel,
+      sizeOptions = ReceiverThemeStylePreferences.HIGHLIGHT_NAME_SIZE_OPTIONS,
+      selectedSize = stylePrefs.highlightNameSizeSp,
+      onSelectSize = { size -> onUpdate(stylePrefs.copy(highlightNameSizeSp = size)) },
+      colorOptions = ReceiverThemeStylePreferences.HIGHLIGHT_COLOR_OPTIONS,
+      selectedColorArgb = stylePrefs.highlightTextColorArgb,
+      onSelectColor = { argb -> onUpdate(stylePrefs.copy(highlightTextColorArgb = argb)) },
+      tagPrefix = "receiver_highlight",
+    )
+  }
+}
+
+@Composable
+private fun ReceiverStyleAttributeGroup(
+  title: String,
+  sizeLabel: String,
+  colorLabel: String,
+  sizeOptions: List<Int>,
+  selectedSize: Int,
+  onSelectSize: (Int) -> Unit,
+  colorOptions: List<Long>,
+  selectedColorArgb: Long,
+  onSelectColor: (Long) -> Unit,
+  tagPrefix: String,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(
+      text = title,
+      style = MaterialTheme.typography.labelLarge,
+      color = ReceiverHeaderArrowBg,
+      fontWeight = FontWeight.Bold,
+    )
+
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Text(
+        text = sizeLabel,
+        style = MaterialTheme.typography.labelSmall,
+        color = BroadcastTextSecondary,
+      )
+      sizeOptions.forEach { sizeSp ->
+        val isSelected = selectedSize == sizeSp
+        var isFocused by remember { mutableStateOf(false) }
+        Surface(
+          onClick = { onSelectSize(sizeSp) },
+          shape = RoundedCornerShape(10.dp),
+          color =
+            when {
+              isFocused -> Color(0xFF283246)
+              isSelected -> Color(0xFF1D2636)
+              else -> BroadcastSurface
+            },
+          border =
+            BorderStroke(
+              width = if (isFocused || isSelected) 1.5.dp else 1.dp,
+              color =
+                when {
+                  isFocused -> Color.White
+                  isSelected -> ReceiverHeaderArrowBg
+                  else -> BroadcastBorder
+                },
+            ),
+          modifier =
+            Modifier
+              .minimumInteractiveComponentSize()
+              .onFocusChanged { isFocused = it.isFocused }
+              .testTag("${tagPrefix}_size_$sizeSp"),
+        ) {
+          Text(
+            text = "${sizeSp}sp",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isSelected || isFocused) Color.White else BroadcastTextSecondary,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          )
+        }
+      }
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text(
+        text = colorLabel,
+        style = MaterialTheme.typography.labelSmall,
+        color = BroadcastTextSecondary,
+      )
+      colorOptions.forEachIndexed { idx, argb ->
+        val swatchColor = Color(argb)
+        val isSelected = selectedColorArgb == argb
+        var isFocused by remember { mutableStateOf(false) }
+        val isLightSwatch =
+          (swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f) > 0.6f
+        Surface(
+          onClick = { onSelectColor(argb) },
+          shape = CircleShape,
+          color = swatchColor,
+          border =
+            BorderStroke(
+              width = if (isFocused) 3.dp else if (isSelected) 2.5.dp else 1.5.dp,
+              color =
+                when {
+                  isFocused -> Color.White
+                  isSelected -> ReceiverHeaderArrowBg
+                  else -> BroadcastBorder
+                },
+            ),
+          modifier =
+            Modifier
+              .minimumInteractiveComponentSize()
+              .size(48.dp)
+              .onFocusChanged { isFocused = it.isFocused }
+              .testTag("${tagPrefix}_color_$idx"),
+        ) {
+          if (isSelected) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+              Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = if (isLightSwatch) Color(0xFF04142B) else Color.White,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
 
 @Composable
 private fun textFieldColors() =
