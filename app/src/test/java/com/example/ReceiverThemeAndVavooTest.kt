@@ -332,12 +332,22 @@ class ReceiverThemeAndVavooTest {
     assertEquals(arStrings.newsCategory, receiverBannerCategoryLabel(CategoryKeys.NEWS, arStrings))
 
     val baseCats = MubasherUiState().availableCategories
-    val headerWithoutRecs = buildReceiverHeaderCategories(baseCats, hasRecordings = false)
+    val headerWithoutRecs =
+      buildReceiverHeaderCategories(
+        availableCategories = baseCats,
+        selectedCategory = CategoryKeys.ALL,
+        hasRecordings = false,
+      )
     assertFalse(CategoryKeys.VAVOO in headerWithoutRecs)
     assertFalse(CategoryKeys.RECORDINGS in headerWithoutRecs)
     assertEquals(CategoryKeys.ALL, headerWithoutRecs.first())
 
-    val headerWithRecs = buildReceiverHeaderCategories(baseCats, hasRecordings = true)
+    val headerWithRecs =
+      buildReceiverHeaderCategories(
+        availableCategories = baseCats,
+        selectedCategory = CategoryKeys.ALL,
+        hasRecordings = true,
+      )
     assertTrue(CategoryKeys.RECORDINGS in headerWithRecs)
 
     assertEquals(
@@ -351,6 +361,38 @@ class ReceiverThemeAndVavooTest {
     assertEquals(
       CategoryKeys.ALL,
       stepHeaderCategory(headerWithoutRecs, headerWithoutRecs.last(), +1),
+    )
+
+    // Inside any Vavoo sub-category, Left/Right cycles ONLY through Vavoo's 7 sub-categories
+    val vavooSubHeaderCats =
+      buildReceiverHeaderCategories(
+        availableCategories = baseCats,
+        selectedCategory = CategoryKeys.VAVOO_GENERAL,
+        hasRecordings = true,
+      )
+    assertEquals(
+      listOf(
+        CategoryKeys.VAVOO_GENERAL,
+        CategoryKeys.VAVOO_CANAL_PLUS,
+        CategoryKeys.VAVOO_CANAL_LIVE,
+        CategoryKeys.VAVOO_SPORTS,
+        CategoryKeys.VAVOO_ENFANTS,
+        CategoryKeys.VAVOO_MUSIQUE,
+        CategoryKeys.VAVOO_DOCUMENTAIRES,
+      ),
+      vavooSubHeaderCats,
+    )
+    assertFalse(CategoryKeys.NEWS in vavooSubHeaderCats)
+    assertFalse(CategoryKeys.SNRT_MAROC in vavooSubHeaderCats)
+    assertFalse(CategoryKeys.FRANCE_TNT in vavooSubHeaderCats)
+    assertFalse(CategoryKeys.ALL in vavooSubHeaderCats)
+    assertEquals(
+      CategoryKeys.VAVOO_CANAL_PLUS,
+      stepHeaderCategory(vavooSubHeaderCats, CategoryKeys.VAVOO_GENERAL, +1),
+    )
+    assertEquals(
+      CategoryKeys.VAVOO_DOCUMENTAIRES,
+      stepHeaderCategory(vavooSubHeaderCats, CategoryKeys.VAVOO_GENERAL, -1),
     )
   }
 }

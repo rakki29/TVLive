@@ -329,9 +329,10 @@ private fun ChannelListColumn(
   val headerContext = LocalContext.current
 
   val headerCategories =
-    remember(state.availableCategories, state.recordings.size) {
+    remember(state.availableCategories, state.selectedCategory, state.recordings.size) {
       buildReceiverHeaderCategories(
         availableCategories = state.availableCategories,
+        selectedCategory = state.selectedCategory,
         hasRecordings = state.recordings.isNotEmpty(),
       )
     }
@@ -409,12 +410,8 @@ private fun ChannelListColumn(
       }
       val enterChannelListFromHeader = {
         onUserInteraction()
-        val isOnVavooCategory =
-          state.selectedCategory == CategoryKeys.VAVOO ||
-            PlaylistRepository.VavooSubCategory.fromKey(state.selectedCategory) != null
-        if (isOnVavooCategory) {
-          // Pressing Down on vavoo goes straight to All Channels list instead of opening sub-categories
-          onSelectCategory(CategoryKeys.ALL)
+        if (state.selectedCategory == CategoryKeys.VAVOO) {
+          onSelectCategory(CategoryKeys.VAVOO_GENERAL)
         } else if (displayedChannels.isEmpty()) {
           runCatching { activeChannelFocusRequester.requestFocus() }
         } else {
@@ -427,6 +424,22 @@ private fun ChannelListColumn(
       }
 
       val headerShape = RoundedCornerShape(8.dp)
+      val headerBgBrush =
+        if (isHeaderFocused) {
+          Brush.horizontalGradient(
+            0.0f to ReceiverRowFocusStart,
+            0.5f to ReceiverRowFocusCenter,
+            0.92f to ReceiverRowFocusEnd,
+            1.0f to ReceiverRowFocusEnd.copy(alpha = 0.78f),
+          )
+        } else {
+          Brush.horizontalGradient(
+            0.0f to ReceiverHeaderStart,
+            0.5f to ReceiverHeaderCenter,
+            0.92f to ReceiverHeaderEnd,
+            1.0f to ReceiverHeaderEnd.copy(alpha = 0.65f),
+          )
+        }
       Box(
         modifier =
           Modifier
@@ -440,14 +453,7 @@ private fun ChannelListColumn(
               }
             }
             .clip(headerShape)
-            .background(
-              Brush.horizontalGradient(
-                0.0f to ReceiverHeaderStart,
-                0.5f to ReceiverHeaderCenter,
-                0.92f to ReceiverHeaderEnd,
-                1.0f to ReceiverHeaderEnd.copy(alpha = 0.72f),
-              )
-            )
+            .background(headerBgBrush)
             .then(
               if (isHeaderFocused) {
                 Modifier.border(2.dp, Color.White, headerShape)
@@ -518,7 +524,7 @@ private fun ChannelListColumn(
                   .clip(RoundedCornerShape(5.dp))
                   .background(
                     if (isHeaderFocused) Color.White.copy(alpha = 0.28f)
-                    else ReceiverHeaderArrowBg.copy(alpha = 0.85f)
+                    else Color(0x80273042)
                   )
                   .clickable { stepCategory(-1) }
                   .testTag("receiver_header_prev_btn"),
@@ -527,7 +533,7 @@ private fun ChannelListColumn(
               Icon(
                 imageVector = Icons.Rounded.KeyboardArrowLeft,
                 contentDescription = strings.categoriesHeader,
-                tint = if (isHeaderFocused) Color.White else Color(0xFF06255C),
+                tint = if (isHeaderFocused) Color.White else ReceiverHeaderArrowBg,
                 modifier = Modifier.size(20.dp),
               )
             }
@@ -549,7 +555,7 @@ private fun ChannelListColumn(
                   .clip(RoundedCornerShape(5.dp))
                   .background(
                     if (isHeaderFocused) Color.White.copy(alpha = 0.28f)
-                    else Color.Transparent
+                    else Color(0x80273042)
                   )
                   .clickable { stepCategory(+1) }
                   .testTag("receiver_header_next_btn"),
@@ -558,7 +564,7 @@ private fun ChannelListColumn(
               Icon(
                 imageVector = Icons.Rounded.KeyboardArrowRight,
                 contentDescription = strings.categoriesHeader,
-                tint = Color.White,
+                tint = if (isHeaderFocused) Color.White else ReceiverHeaderArrowBg,
                 modifier = Modifier.size(22.dp),
               )
             }
@@ -657,7 +663,9 @@ private fun ChannelListColumn(
           Surface(
             onClick = {
               onUserInteraction()
-              onSelectCategory(category)
+              onSelectCategory(
+                if (category == CategoryKeys.VAVOO) CategoryKeys.VAVOO_GENERAL else category
+              )
             },
             shape = RoundedCornerShape(50),
             color =
@@ -1705,14 +1713,22 @@ internal fun receiverBannerCategoryLabel(
 
 internal fun buildReceiverHeaderCategories(
   availableCategories: List<String>,
+  selectedCategory: String = CategoryKeys.ALL,
   hasRecordings: Boolean,
-): List<String> =
-  availableCategories
+): List<String> {
+  val isInsideVavoo =
+    selectedCategory == CategoryKeys.VAVOO ||
+      PlaylistRepository.VavooSubCategory.fromKey(selectedCategory) != null
+  if (isInsideVavoo) {
+    return PlaylistRepository.VavooSubCategory.entries.map { it.categoryKey }
+  }
+  return availableCategories
     .filter { cat ->
       cat != CategoryKeys.VAVOO &&
         (cat != CategoryKeys.RECORDINGS || hasRecordings)
     }
     .ifEmpty { listOf(CategoryKeys.ALL) }
+}
 
 internal fun stepHeaderCategory(
   categories: List<String>,
@@ -1857,9 +1873,9 @@ private fun CleanNexTvChannelRow(
               )
             }
             isPrecedingFocused -> {
-              // Crisp solid bottom ledge separating opaque row (index - 1) from raised row
+              // Crisp solid dark bottom ledge separating opaque row (index - 1) from raised row
               drawRect(
-                color = Color(0xFF07215C),
+                color = Color(0xFF0A0D12),
                 topLeft = Offset(0f, size.height - 2.dp.toPx()),
                 size = Size(size.width, 2.dp.toPx()),
               )
@@ -1972,13 +1988,18 @@ private fun CleanNexTvChannelRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
       ) {
-        if (isSelected) {
-          Icon(
-            imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = null,
-            tint = if (isReceiverElevated) Color.White else ReceiverHeaderArrowBg,
-            modifier = Modifier.size(14.dp),
-          )
+        Box(
+          modifier = Modifier.size(15.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          if (isSelected) {
+            Icon(
+              imageVector = Icons.Rounded.PlayArrow,
+              contentDescription = null,
+              tint = if (isReceiverElevated) Color.White else ReceiverHeaderArrowBg,
+              modifier = Modifier.size(15.dp),
+            )
+          }
         }
         Text(
           text = channelNumber.coerceAtLeast(1).toString().padStart(4, '0'),
@@ -2130,6 +2151,8 @@ private fun PlaylistCategoryDrawer(
     selectedCategory == CategoryKeys.VAVOO ||
       PlaylistRepository.VavooSubCategory.fromKey(selectedCategory) != null
   var isVavooExpanded by remember { mutableStateOf(isVavooSelected) }
+  val drawerWrapScope = rememberCoroutineScope()
+  val firstVavooSubFocusRequester = remember { FocusRequester() }
   val topCategories =
     remember(categories) {
       categories.filterNot {
@@ -2324,10 +2347,14 @@ private fun PlaylistCategoryDrawer(
         onStepBackToChannels()
       },
       onClick = {
-        isVavooExpanded = !isVavooExpanded
+        val willExpand = !isVavooExpanded
+        isVavooExpanded = willExpand
         onUserInteraction()
-        if (isVavooExpanded) {
-          onSelectCategory(CategoryKeys.VAVOO)
+        if (willExpand) {
+          drawerWrapScope.launch {
+            withFrameNanos { }
+            runCatching { firstVavooSubFocusRequester.requestFocus() }
+          }
         }
       },
       onFocused = onUserInteraction,
@@ -2339,14 +2366,14 @@ private fun PlaylistCategoryDrawer(
         modifier = Modifier.fillMaxWidth().padding(start = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        PlaylistRepository.VavooSubCategory.entries.forEach { sub ->
+        PlaylistRepository.VavooSubCategory.entries.forEachIndexed { subIdx, sub ->
           val subSelected = selectedCategory == sub.categoryKey
           DrawerItemRow(
             label = categoryLabel(sub.categoryKey, strings),
             isSelected = subSelected,
             iconPainter = rememberVectorPainter(Icons.Rounded.PlayArrow),
-            iconTint = if (isReceiverTheme) ReceiverRowFocusBorder else BroadcastEmerald,
-            focusRequester = null,
+            iconTint = if (isReceiverTheme) ReceiverHeaderArrowBg else BroadcastEmerald,
+            focusRequester = if (subIdx == 0) firstVavooSubFocusRequester else null,
             channelListFocusRequester = channelListFocusRequester,
             onStepRight = {
               onStepBackToChannels()

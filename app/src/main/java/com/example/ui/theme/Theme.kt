@@ -30,12 +30,12 @@ private val MubasherDarkColorScheme =
 private val ReceiverBlueColorScheme =
   darkColorScheme(
     primary = ReceiverRowFocusBorder,
-    onPrimary = Color(0xFF041A3D),
+    onPrimary = Color(0xFF07111F),
     primaryContainer = ReceiverHeaderStart,
     onPrimaryContainer = Color.White,
     secondary = ReceiverPanelBottom,
     onSecondary = Color.White,
-    background = Color(0xFF0A2766),
+    background = BroadcastBackground,
     onBackground = Color.White,
     surface = ReceiverPanelTop,
     onSurface = Color.White,
