@@ -664,7 +664,7 @@ private object EnglishStrings : AppStrings {
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "$dur Timeshift" }
   override val epgWatchTimeshiftButton = "Play from Timeshift"
   override val epgTimeshiftBadge = "TIMESHIFT"
-  override val updateNoReleasesPublished = "No APK release published on GitHub yet. Publish a release in rakkikhalid-eng/LiveTV."
+  override val updateNoReleasesPublished = "No APK release published on GitHub yet. Publish a release in rakki29/TVLive."
   override val settingsLogoCacheTitle = "Local Channel Logos Cache"
   override val settingsLogoCacheDesc = "Save channel logos permanently inside device storage so channel lists open faster and work offline."
   override val settingsLogoCacheToggleTitle = "Keep channel logos on device"
@@ -1046,7 +1046,7 @@ private object ArabicStrings : AppStrings {
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "تايم شيفت $dur" }
   override val epgWatchTimeshiftButton = "تشغيل من التايم شيفت"
   override val epgTimeshiftBadge = "تايم شيفت"
-  override val updateNoReleasesPublished = "لا يوجد إصدار APK منشور على مستودع rakkikhalid-eng/LiveTV بعد. قم برفع الإصدار في GitHub أولاً."
+  override val updateNoReleasesPublished = "لا يوجد إصدار APK منشور على مستودع rakki29/TVLive بعد. قم برفع الإصدار في GitHub أولاً."
   override val settingsLogoCacheTitle = "حفظ لوغوهات القنوات على الجهاز"
   override val settingsLogoCacheDesc = "الاحتفاظ بشعارات القنوات داخل ذاكرة الجهاز لتسريع فتح اللائحة وتخفيف التطبيق دون إعادة تحميلها في كل مرة."
   override val settingsLogoCacheToggleTitle = "الاحتفاظ باللوغوهات داخل الجهاز"
@@ -1428,7 +1428,7 @@ private object FrenchStrings : AppStrings {
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "Timeshift $dur" }
   override val epgWatchTimeshiftButton = "Lire en Timeshift"
   override val epgTimeshiftBadge = "TIMESHIFT"
-  override val updateNoReleasesPublished = "Aucune version APK publiée sur rakkikhalid-eng/LiveTV pour le moment."
+  override val updateNoReleasesPublished = "Aucune version APK publiée sur rakki29/TVLive pour le moment."
   override val settingsLogoCacheTitle = "Logos des chaînes hors ligne"
   override val settingsLogoCacheDesc = "Enregistre les logos sur l'appareil pour accélérer l'interface et éviter de les recharger à chaque ouverture."
   override val settingsLogoCacheToggleTitle = "Conserver les logos sur l'appareil"

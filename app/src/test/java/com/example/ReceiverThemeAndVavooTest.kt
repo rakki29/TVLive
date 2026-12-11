@@ -153,20 +153,20 @@ class ReceiverThemeAndVavooTest {
   }
 
   @Test
-  fun `liveTv update checker strictly allows only rakkikhalid-eng LiveTV urls`() {
+  fun `liveTv update checker strictly allows only rakki29 TVLive urls`() {
     assertTrue(
       AppUpdateChecker.isAllowedRepoUrl(
-        "https://github.com/rakkikhalid-eng/LiveTV/releases/download/v2.4/LiveTV-v2.4.apk"
+        "https://github.com/rakki29/TVLive/releases/download/v2.7/LiveTV-v2.7.apk"
       )
     )
     assertTrue(
       AppUpdateChecker.isAllowedRepoUrl(
-        "https://api.github.com/repos/rakkikhalid-eng/LiveTV/releases/latest"
+        "https://api.github.com/repos/rakki29/TVLive/releases/latest"
       )
     )
     assertFalse(
       AppUpdateChecker.isAllowedRepoUrl(
-        "https://github.com/rakki.khalid/LiveTV/releases/latest"
+        "https://github.com/rakkikhalid-eng/LiveTV/releases/latest"
       )
     )
     assertFalse(
@@ -176,12 +176,12 @@ class ReceiverThemeAndVavooTest {
     )
     assertFalse(
       AppUpdateChecker.isAllowedRepoUrl(
-        "https://github.com/rakkikhalid-eng/MubasherTV/releases/download/v2.0/app.apk"
+        "https://github.com/rakki29/MubasherTV/releases/download/v2.0/app.apk"
       )
     )
     assertFalse(
       AppUpdateChecker.isAllowedRepoUrl(
-        "http://github.com/rakkikhalid-eng/LiveTV/releases/latest"
+        "http://github.com/rakki29/TVLive/releases/latest"
       )
     )
     assertFalse(AppUpdateChecker.isAllowedRepoUrl("https://evil.example.com/LiveTV.apk"))
