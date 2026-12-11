@@ -126,7 +126,8 @@ class MainActivity : ComponentActivity() {
           state.isStartupUpdateDialogVisible ||
           state.activeDialog != OsdDialog.NONE ||
           state.isSettingsVisible ||
-          state.isEpgScreenVisible
+          state.isEpgScreenVisible ||
+          state.sportsState.isVisible
         ) {
           return super.dispatchKeyEvent(event)
         }
@@ -244,6 +245,7 @@ class MainActivity : ComponentActivity() {
             !state.isSidebarVisible &&
             !state.isPlaylistDrawerVisible &&
             !state.isEpgScreenVisible &&
+            !state.sportsState.isVisible &&
             !state.isSettingsVisible &&
             !state.isDebugLogVisible &&
             !state.isExitConfirmVisible &&

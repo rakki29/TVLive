@@ -63,20 +63,6 @@ enum class ThemeGlassOpacity(
   }
 }
 
-enum class ThemeInfoBarSize(
-  val key: String,
-  val scaleMultiplier: Float,
-) {
-  SLIM("slim", 0.84f),
-  BALANCED("balanced", 1.0f),
-  THEATER("theater", 1.18f);
-
-  companion object {
-    fun fromKey(raw: String?): ThemeInfoBarSize =
-      entries.firstOrNull { it.key == raw } ?: BALANCED
-  }
-}
-
 enum class ThemeFontScale(
   val key: String,
   val multiplier: Float,
@@ -94,15 +80,12 @@ enum class ThemeFontScale(
 data class CinemaThemeStylePreferences(
   val accentVariant: CinemaAccentVariant = CinemaAccentVariant.CHAMPAGNE_GOLD,
   val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.BALANCED,
-  val infoBarSize: ThemeInfoBarSize = ThemeInfoBarSize.BALANCED,
   val showGoldShimmer: Boolean = true,
   val fontScale: ThemeFontScale = ThemeFontScale.STANDARD,
 )
 
 data class NeonThemeStylePreferences(
   val paletteVariant: NeonPaletteVariant = NeonPaletteVariant.CYBER_CYAN_MAGENTA,
-  val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.BALANCED,
-  val infoBarSize: ThemeInfoBarSize = ThemeInfoBarSize.BALANCED,
   val angularGeometry: Boolean = true,
   val showNeonGlow: Boolean = true,
   val fontScale: ThemeFontScale = ThemeFontScale.STANDARD,
@@ -111,7 +94,6 @@ data class NeonThemeStylePreferences(
 data class AuroraThemeStylePreferences(
   val tintVariant: AuroraTintVariant = AuroraTintVariant.GLACIER_TEAL,
   val glassOpacity: ThemeGlassOpacity = ThemeGlassOpacity.AIRY,
-  val infoBarSize: ThemeInfoBarSize = ThemeInfoBarSize.BALANCED,
   val pillShapes: Boolean = true,
   val fontScale: ThemeFontScale = ThemeFontScale.STANDARD,
 )

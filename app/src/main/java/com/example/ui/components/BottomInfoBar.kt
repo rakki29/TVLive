@@ -134,6 +134,7 @@ fun BottomInfoBar(
   onOpenStreamInfo: () -> Unit,
   onToggleFavorite: () -> Unit,
   onOpenEpg: () -> Unit,
+  onOpenSports: () -> Unit = {},
   onToggleRecord: () -> Unit = {},
   onOpenSettings: () -> Unit,
   onHideBottomBar: () -> Unit = {},
@@ -203,47 +204,6 @@ fun BottomInfoBar(
         }
 
       val tokens = LocalAppThemeTokens.current
-      if (tokens.isRichCustomTheme) {
-        RichThemedBottomInfoBar(
-          payload =
-            RichInfoBarPayload(
-              channel = channel,
-              headerTitle = headerTitle,
-              currentTitle = currentTitle,
-              nextTitle = nextTitle,
-              startLabel = startLabel,
-              endLabel = endLabel,
-              nextStartLabel = nextStartLabel,
-              progress = progress,
-              currentClock = currentClock,
-              hasDvrTimeshift = hasDvrTimeshift,
-              timeshiftWindowLabel = timeshiftWindowLabel,
-              playbackProgress = playbackProgress,
-              telemetry = telemetry,
-              isPlaying = isPlaying,
-              isFavorite = isFavorite,
-              hasMultipleQualities = hasMultipleQualities,
-              activeRecording = activeRecording,
-              seekBarFocusRequester = seekBarFocusRequester,
-              actionFocusRequesters = actionFocusRequesters,
-              onTogglePlayPause = onTogglePlayPause,
-              onSeekBy = onSeekBy,
-              onJumpToLive = onJumpToLive,
-              onOpenChannels = onOpenChannels,
-              onOpenQuality = onOpenQuality,
-              onOpenAudio = onOpenAudio,
-              onOpenSubtitles = onOpenSubtitles,
-              onOpenStreamInfo = onOpenStreamInfo,
-              onToggleFavorite = onToggleFavorite,
-              onOpenEpg = onOpenEpg,
-              onToggleRecord = onToggleRecord,
-              onOpenSettings = onOpenSettings,
-              onHideBottomBar = onHideBottomBar,
-              onUserInteraction = onUserInteraction,
-            )
-        )
-        return@AnimatedVisibility
-      }
 
       BoxWithConstraints(
         modifier =
@@ -774,6 +734,19 @@ fun BottomInfoBar(
               onFocused = onUserInteraction,
             )
 
+            BottomActionPill(
+              testTag = "open_sports_button",
+              iconPainter = painterResource(R.drawable.ic_sports_soccer),
+              label = strings.actionSports,
+              focusRequester = actionFocusRequesters.getOrNull(8),
+              upFocusRequester = pillUpRequester,
+              onClick = {
+                onUserInteraction()
+                onOpenSports()
+              },
+              onFocused = onUserInteraction,
+            )
+
             val isRecordingActive = activeRecording != null
             val recLabel =
               if (isRecordingActive) {
@@ -788,7 +761,7 @@ fun BottomInfoBar(
               testTag = "record_stream_button",
               label = recLabel,
               isRecording = isRecordingActive,
-              focusRequester = actionFocusRequesters.getOrNull(8),
+              focusRequester = actionFocusRequesters.getOrNull(9),
               upFocusRequester = pillUpRequester,
               onClick = {
                 onUserInteraction()
@@ -801,7 +774,7 @@ fun BottomInfoBar(
               testTag = "open_settings_button",
               iconPainter = rememberVectorPainter(Icons.Rounded.Settings),
               label = strings.actionSettings,
-              focusRequester = actionFocusRequesters.getOrNull(9),
+              focusRequester = actionFocusRequesters.getOrNull(10),
               upFocusRequester = pillUpRequester,
               onClick = {
                 onUserInteraction()

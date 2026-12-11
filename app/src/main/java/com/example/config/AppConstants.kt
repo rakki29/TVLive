@@ -13,7 +13,13 @@ object AppConstants {
    * Optional XMLTV EPG feed URL for live Current & Next programme metadata.
    */
   const val OPTIONAL_XMLTV_EPG_URL = ""
-  const val DEFAULT_FRENCH_XMLTV_EPG_URL = "https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz"
+  const val DEFAULT_FRENCH_XMLTV_EPG_URL = "https://epgshare01.online/epgshare01/epg_ripper_FR1.xml.gz"
+  val DEFAULT_FRENCH_EPG_URLS =
+    listOf(
+      "https://epgshare01.online/epgshare01/epg_ripper_FR1.xml.gz",
+      "https://xmltvfr.fr/xmltv/xmltv_fr.xml.gz",
+      "https://xmltvfr.fr/xmltv/xmltv_tnt.xml.gz",
+    )
 
   const val PREFS_NAME = "livetv_prefs"
   const val KEY_APP_LANGUAGE = "app_language"

@@ -1,0 +1,262 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.FlashScoreRepository
+import com.example.data.FrenchSportsEpgProvider
+import com.example.data.MatchEpgResolver
+import com.example.data.PlaylistRepository
+import com.example.model.Channel
+import com.example.model.MatchStatus
+import com.example.model.SportsLeague
+import com.example.model.SportsMatch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class SportsFlashScoreAndCanalEpgTest {
+
+  @Test
+  fun `classifyLeague accepts the 5 major mens leagues and excludes women cups and 2nd tiers`() {
+    assertEquals(SportsLeague.PREMIER_LEAGUE, FlashScoreRepository.classifyLeague("ENGLAND", "Premier League"))
+    assertEquals(SportsLeague.LIGUE_1, FlashScoreRepository.classifyLeague("FRANCE", "Ligue 1 McDonald's"))
+    assertEquals(SportsLeague.BUNDESLIGA, FlashScoreRepository.classifyLeague("GERMANY", "Bundesliga"))
+    assertEquals(SportsLeague.SERIE_A, FlashScoreRepository.classifyLeague("ITALY", "Serie A Enilive"))
+    assertEquals(SportsLeague.EREDIVISIE, FlashScoreRepository.classifyLeague("NETHERLANDS", "Eredivisie"))
+
+    assertNull(FlashScoreRepository.classifyLeague("ENGLAND", "Premier League 2"))
+    assertNull(FlashScoreRepository.classifyLeague("FRANCE", "Ligue 2"))
+    assertNull(FlashScoreRepository.classifyLeague("FRANCE", "Premiere Ligue Women"))
+    assertNull(FlashScoreRepository.classifyLeague("GERMANY", "2. Bundesliga"))
+    assertNull(FlashScoreRepository.classifyLeague("GERMANY", "DFB Pokal"))
+    assertNull(FlashScoreRepository.classifyLeague("ITALY", "Serie B"))
+    assertNull(FlashScoreRepository.classifyLeague("ITALY", "Coppa Italia"))
+    assertNull(FlashScoreRepository.classifyLeague("NETHERLANDS", "Eerste Divisie"))
+    assertNull(FlashScoreRepository.classifyLeague("SPAIN", "LaLiga"))
+  }
+
+  @Test
+  fun `parseNinjaFeed parses all 5 major leagues with live finished and scheduled matches`() {
+    val rawFeed =
+      buildString {
+        append("ZA÷ENGLAND: Premier League¬ZY÷England~")
+        append("AA÷match_pl_1¬AD÷1760032800¬AB÷2¬AO÷67¬AE÷Arsenal¬AF÷Liverpool¬AG÷2¬AH÷1~")
+        append("ZA÷FRANCE: Ligue 1¬ZY÷France~")
+        append("AA÷match_l1_1¬AD÷1760040000¬AB÷1¬AE÷PSG¬AF÷Marseille~")
+        append("ZA÷GERMANY: Bundesliga¬ZY÷Germany~")
+        append("AA÷match_bl_1¬AD÷1760018400¬AB÷3¬AE÷Bayern Munich¬AF÷Dortmund¬AG÷3¬AH÷1~")
+        append("ZA÷ITALY: Serie A¬ZY÷Italy~")
+        append("AA÷match_sa_1¬AD÷1760043600¬AB÷1¬AE÷Inter¬AF÷Juventus~")
+        append("ZA÷NETHERLANDS: Eredivisie¬ZY÷Netherlands~")
+        append("AA÷match_er_1¬AD÷1760025600¬AB÷3¬AE÷Ajax¬AF÷PSV¬AG÷1¬AH÷2~")
+        append("ZA÷SPAIN: LaLiga¬ZY÷Spain~")
+        append("AA÷match_es_1¬AD÷1760045000¬AB÷1¬AE÷Real Madrid¬AF÷Barcelona~")
+      }
+
+    val parsed = FlashScoreRepository.parseNinjaFeed(rawFeed)
+    assertEquals(5, parsed.size)
+
+    val pl = parsed.first { it.league == SportsLeague.PREMIER_LEAGUE }
+    assertEquals(MatchStatus.LIVE, pl.status)
+    assertEquals(2, pl.homeScore)
+    assertEquals(1, pl.awayScore)
+    assertEquals("67'", pl.minuteOrStatusText)
+
+    val bl = parsed.first { it.league == SportsLeague.BUNDESLIGA }
+    assertEquals(MatchStatus.FINISHED, bl.status)
+    assertEquals("FT", bl.minuteOrStatusText)
+
+    val sa = parsed.first { it.league == SportsLeague.SERIE_A }
+    assertEquals(MatchStatus.SCHEDULED, sa.status)
+  }
+
+  @Test
+  fun `parseFlashScoreMobiHtml extracts matches from fallback FlashScore mobile page`() {
+    val html =
+      """
+      <h4>ITALY: Serie A</h4>
+      <span>18:30</span> AC Milan - Napoli <a href="/match/m_sa_99/">2:1</a>
+      <h4>NETHERLANDS: Eredivisie</h4>
+      <span>20:00</span> Feyenoord - Ajax <a href="/match/m_nl_88/">-</a>
+      <h4>SPAIN: LaLiga</h4>
+      <span>21:00</span> Sevilla - Valencia <a href="/match/m_es_77/">1:0</a>
+      """.trimIndent()
+
+    val parsed = FlashScoreRepository.parseFlashScoreMobiHtml(html, dayOffset = 0)
+    assertEquals(2, parsed.size)
+    assertEquals(SportsLeague.SERIE_A, parsed[0].league)
+    assertEquals("AC Milan", parsed[0].homeTeam)
+    assertEquals("Napoli", parsed[0].awayTeam)
+    assertEquals(MatchStatus.FINISHED, parsed[0].status)
+    assertEquals(2, parsed[0].homeScore)
+    assertEquals(1, parsed[0].awayScore)
+
+    assertEquals(SportsLeague.EREDIVISIE, parsed[1].league)
+    assertEquals(MatchStatus.SCHEDULED, parsed[1].status)
+  }
+
+  @Test
+  fun `XMLTV and FrenchSportsEpgProvider distinguish numbered Canal+ Live 1 to 12 cleanly`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = PlaylistRepository(context)
+    val now = System.currentTimeMillis()
+    val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+    val startStr = fmt.format(Date(now - 30L * 60_000L))
+    val endStr = fmt.format(Date(now + 60L * 60_000L))
+
+    val xml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <tv>
+        <channel id="CanalPlusLive1.fr"><display-name>CANAL+ LIVE 1</display-name></channel>
+        <channel id="CanalPlusLive3.fr"><display-name>CANAL+ LIVE 3</display-name></channel>
+        <channel id="CanalPlus.fr"><display-name>CANAL+</display-name></channel>
+        <programme start="$startStr" stop="$endStr" channel="CanalPlusLive1.fr">
+          <title>Arsenal / Liverpool</title>
+          <desc>Premier League en direct</desc>
+        </programme>
+        <programme start="$startStr" stop="$endStr" channel="CanalPlusLive3.fr">
+          <title>Bayern Munich / Dortmund</title>
+          <desc>Bundesliga en direct</desc>
+        </programme>
+        <programme start="$startStr" stop="$endStr" channel="CanalPlus.fr">
+          <title>PSG / Marseille</title>
+          <desc>Ligue 1 McDonald's</desc>
+        </programme>
+      </tv>
+      """.trimIndent()
+
+    val epgMap = repo.parseXmlTv(xml)
+    val cLive1 =
+      Channel(
+        number = 101,
+        id = "fr_canalplus_live1",
+        nameAr = "Canal+ Live 1",
+        nameEn = "Canal+ Live 1",
+        logoUrl = "",
+        streamUrl = "https://example.com/live1.m3u8",
+        epgId = "canalplus_live1.fr",
+        category = "Vavoo",
+      )
+    val cLive3 =
+      Channel(
+        number = 103,
+        id = "fr_canalplus_live3",
+        nameAr = "Canal+ Live 3",
+        nameEn = "Canal+ Live 3",
+        logoUrl = "",
+        streamUrl = "https://example.com/live3.m3u8",
+        epgId = "canalplus_live3.fr",
+        category = "Vavoo",
+      )
+
+    val found1 = PlaylistRepository.findEpgForChannel(cLive1, epgMap)
+    val found3 = PlaylistRepository.findEpgForChannel(cLive3, epgMap)
+    assertNotNull(found1)
+    assertNotNull(found3)
+    assertEquals("Arsenal / Liverpool", found1?.current?.title)
+    assertEquals("Bayern Munich / Dortmund", found3?.current?.title)
+
+    assertEquals("CanalPlusLive12.fr", FrenchSportsEpgProvider.mapFrenchChannelNameToEpgId("CANAL+ LIVE 12"))
+    assertEquals("CanalPlusLive2.fr", FrenchSportsEpgProvider.mapFrenchChannelNameToEpgId("Canal+ Live 2"))
+    assertEquals("CanalPlusFoot.fr", FrenchSportsEpgProvider.mapFrenchChannelNameToEpgId("Canal+ Foot"))
+  }
+
+  @Test
+  fun `MatchEpgResolver finds broadcasting Canal+ Live channel for played live or upcoming match`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = PlaylistRepository(context)
+    val now = System.currentTimeMillis()
+    val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+    val pastStart = fmt.format(Date(now - 3L * 3_600_000L))
+    val pastStop = fmt.format(Date(now - 3_600_000L))
+    val futureStart = fmt.format(Date(now + 2L * 3_600_000L))
+    val futureStop = fmt.format(Date(now + 4L * 3_600_000L))
+
+    val xml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <tv>
+        <programme start="$pastStart" stop="$pastStop" channel="CanalPlusLive4.fr">
+          <title>Inter Milan / Juventus</title>
+          <desc>Serie A Replay</desc>
+        </programme>
+        <programme start="$futureStart" stop="$futureStop" channel="CanalPlusFoot.fr">
+          <title>Manchester City / Chelsea</title>
+          <desc>Premier League</desc>
+        </programme>
+      </tv>
+      """.trimIndent()
+
+    val epgMap = repo.parseXmlTv(xml)
+    val chLive4 =
+      Channel(
+        number = 104,
+        id = "fr_canalplus_live4",
+        nameAr = "Canal+ Live 4",
+        nameEn = "Canal+ Live 4",
+        logoUrl = "",
+        streamUrl = "https://example.com/live4.m3u8",
+        epgId = "canalplus_live4.fr",
+        category = "Vavoo",
+      )
+    val chFoot =
+      Channel(
+        number = 120,
+        id = "fr_canalplus_foot",
+        nameAr = "Canal+ Foot",
+        nameEn = "Canal+ Foot",
+        logoUrl = "",
+        streamUrl = "https://example.com/foot.m3u8",
+        epgId = "canalplus_foot.fr",
+        category = "Vavoo",
+      )
+
+    val playedMatch =
+      SportsMatch(
+        id = "m_played",
+        league = SportsLeague.SERIE_A,
+        leagueRawName = "Serie A",
+        homeTeam = "Inter",
+        awayTeam = "Juventus",
+        homeScore = 2,
+        awayScore = 0,
+        kickoffMillis = now - 3L * 3_600_000L,
+        status = MatchStatus.FINISHED,
+        minuteOrStatusText = "FT",
+      )
+    val upcomingMatch =
+      SportsMatch(
+        id = "m_upcoming",
+        league = SportsLeague.PREMIER_LEAGUE,
+        leagueRawName = "Premier League",
+        homeTeam = "Man City",
+        awayTeam = "Chelsea",
+        kickoffMillis = now + 2L * 3_600_000L,
+        status = MatchStatus.SCHEDULED,
+        minuteOrStatusText = "20:00",
+      )
+
+    val playedRes = MatchEpgResolver.resolveBroadcastChannels(playedMatch, listOf(chLive4, chFoot), epgMap, nowMillis = now)
+    assertTrue(playedRes.first().isExactEpgMatch)
+    assertEquals("fr_canalplus_live4", playedRes.first().channel.id)
+
+    val upcomingRes = MatchEpgResolver.resolveBroadcastChannels(upcomingMatch, listOf(chLive4, chFoot), epgMap, nowMillis = now)
+    assertTrue(upcomingRes.first().isExactEpgMatch)
+    assertEquals("fr_canalplus_foot", upcomingRes.first().channel.id)
+
+    val badges = MatchEpgResolver.computeMatchChannelBadges(listOf(playedMatch, upcomingMatch), listOf(chLive4, chFoot), epgMap)
+    assertEquals("Canal+ Live 4", badges["m_played"])
+    assertEquals("Canal+ Foot", badges["m_upcoming"])
+  }
+}

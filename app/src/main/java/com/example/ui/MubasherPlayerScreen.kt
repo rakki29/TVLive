@@ -88,6 +88,7 @@ import com.example.ui.components.PlayerDialogsOverlay
 import com.example.ui.components.RecordingPlayerOverlay
 import com.example.ui.components.SettingsScreenOverlay
 import com.example.ui.components.SettingsTab
+import com.example.ui.components.SportsScreenOverlay
 import com.example.ui.components.StartupUpdateDialog
 import com.example.ui.theme.BroadcastAmber
 import com.example.ui.theme.BroadcastBackground
@@ -98,7 +99,6 @@ import com.example.ui.theme.BroadcastSurfaceGlass
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeTokens
-import com.example.ui.theme.ThemeChannelListLayout
 import com.example.util.AppLogger
 import kotlinx.coroutines.delay
 
@@ -116,7 +116,7 @@ fun MubasherPlayerScreen(
   val sidebarListState = rememberLazyListState()
   val sidebarActiveFocusRequester = remember { FocusRequester() }
   val drawerFocusRequester = remember { FocusRequester() }
-  val bottomActionFocusRequesters = remember { List(10) { FocusRequester() } }
+  val bottomActionFocusRequesters = remember { List(11) { FocusRequester() } }
   val recordingControlFocusRequester = remember { FocusRequester() }
 
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -195,6 +195,7 @@ fun MubasherPlayerScreen(
               !state.isBottomBarVisible &&
               !state.isSidebarVisible &&
               !state.isEpgScreenVisible &&
+              !state.sportsState.isVisible &&
               !state.isSettingsVisible &&
               !state.isDebugLogVisible &&
               !state.isExitConfirmVisible &&
@@ -205,6 +206,7 @@ fun MubasherPlayerScreen(
           .pointerInput(
             state.isSidebarVisible,
             state.isEpgScreenVisible,
+            state.sportsState.isVisible,
             state.isSettingsVisible,
             state.isDebugLogVisible,
             state.activeDialog,
@@ -216,6 +218,7 @@ fun MubasherPlayerScreen(
               onDragEnd = {
                 if (!state.isSettingsVisible &&
                   !state.isEpgScreenVisible &&
+                  !state.sportsState.isVisible &&
                   !state.isDebugLogVisible &&
                   state.activeDialog == OsdDialog.NONE
                 ) {
@@ -295,6 +298,7 @@ fun MubasherPlayerScreen(
         !state.isSidebarVisible &&
         !state.isBottomBarVisible &&
         !state.isEpgScreenVisible &&
+        !state.sportsState.isVisible &&
         !state.isSettingsVisible &&
         !state.isDebugLogVisible &&
         state.playingRecording == null &&
@@ -358,6 +362,7 @@ fun MubasherPlayerScreen(
         state.isBottomBarVisible &&
           state.playingRecording == null &&
           !state.isEpgScreenVisible &&
+          !state.sportsState.isVisible &&
           !state.isSettingsVisible &&
           !state.isExitConfirmVisible &&
           !(isCompactWidth && state.isSidebarVisible)
@@ -385,6 +390,7 @@ fun MubasherPlayerScreen(
         onOpenStreamInfo = { viewModel.openDialog(OsdDialog.STREAM_INFO) },
         onToggleFavorite = { viewModel.toggleFavoriteCurrent() },
         onOpenEpg = { viewModel.openEpgScreen() },
+        onOpenSports = { viewModel.openSportsScreen() },
         onToggleRecord = { viewModel.toggleLiveRecording() },
         onOpenSettings = { viewModel.openSettingsScreen() },
         onHideBottomBar = { viewModel.hideBottomBar() },
@@ -396,6 +402,7 @@ fun MubasherPlayerScreen(
       if (state.playingRecording != null &&
         !state.isSidebarVisible &&
         !state.isEpgScreenVisible &&
+        !state.sportsState.isVisible &&
         !state.isSettingsVisible
       ) {
         RecordingPlayerOverlay(
@@ -424,6 +431,7 @@ fun MubasherPlayerScreen(
         visible =
           state.isSidebarVisible &&
             !state.isEpgScreenVisible &&
+            !state.sportsState.isVisible &&
             !state.isSettingsVisible,
         drawerVisible = state.isPlaylistDrawerVisible,
         state = state,
@@ -446,14 +454,10 @@ fun MubasherPlayerScreen(
         onSelectPlaylist = { playlistId -> viewModel.switchPlaylist(playlistId) },
         onSelectCategory = { cat -> viewModel.selectCategory(cat) },
         onSelectCategoryFromHeader = { cat -> viewModel.selectCategory(cat, keepSidebarHeaderFocus = true) },
+        onOpenSports = { viewModel.openSportsScreen() },
         onOpenSettings = { viewModel.openSettingsScreen() },
         onUserInteraction = { viewModel.resetOsdTimers() },
-        modifier =
-          if (LocalAppThemeTokens.current.channelListLayout == ThemeChannelListLayout.AURORA_CAROUSEL_DOCK) {
-            Modifier.fillMaxSize()
-          } else {
-            Modifier.align(Alignment.CenterStart)
-          },
+        modifier = Modifier.align(Alignment.CenterStart),
       )
 
       // 6. Dedicated 24h EPG Screen (DPAD_RIGHT during completely empty fullscreen playback)
@@ -480,6 +484,22 @@ fun MubasherPlayerScreen(
         onDeleteRecording = { recId -> viewModel.deleteRecording(recId) },
         onWatchChannel = { idx -> viewModel.selectChannel(idx, closeMenus = true) },
         onClose = { viewModel.closeEpgScreen() },
+      )
+
+      // 6b. FlashScore Top 5 Leagues Sports Hub & EPG Broadcast Finder
+      SportsScreenOverlay(
+        sportsState = state.sportsState,
+        epgTimeZoneMode = state.epgTimeZoneMode,
+        onSelectDateTab = { tab -> viewModel.selectSportsDateTab(tab) },
+        onSelectLeague = { league -> viewModel.selectSportsLeague(league) },
+        onRefreshFlashScore = { viewModel.refreshSportsMatches(force = true) },
+        onRefreshEpg = { viewModel.refreshSportsEpgNow(onlyIfMissing = false) },
+        onSelectMatch = { match -> viewModel.selectSportsMatch(match) },
+        onDismissMatchDialog = { viewModel.dismissSelectedSportsMatch() },
+        onWatchChannel = { broadcast, useTimeshift ->
+          viewModel.launchSportsBroadcastChannel(broadcast, useTimeshift)
+        },
+        onClose = { viewModel.closeSportsScreen() },
       )
 
       // 7. Comprehensive Settings Menu (Accessed via InfoBar / Category Drawer / Error Card)
@@ -577,6 +597,7 @@ fun MubasherPlayerScreen(
           state.isStartupUpdateDialogVisible &&
             !state.isSettingsVisible &&
             !state.isEpgScreenVisible &&
+            !state.sportsState.isVisible &&
             !state.isExitConfirmVisible,
         updateState = state.appUpdateState,
         onStartUpdate = { info -> viewModel.downloadAndInstallUpdate(info) },
@@ -666,6 +687,7 @@ private fun PlaybackStatusLayer(
       val showErrorCard =
         !state.isSidebarVisible &&
           !state.isEpgScreenVisible &&
+          !state.sportsState.isVisible &&
           !state.isSettingsVisible &&
           !state.isDebugLogVisible &&
           !state.isExitConfirmVisible &&
@@ -680,6 +702,7 @@ private fun PlaybackStatusLayer(
           channel?.id,
           state.isSidebarVisible,
           state.isEpgScreenVisible,
+          state.sportsState.isVisible,
           state.isSettingsVisible,
           state.isDebugLogVisible,
           state.isExitConfirmVisible,

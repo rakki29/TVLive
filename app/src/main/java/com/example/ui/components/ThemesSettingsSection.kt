@@ -59,10 +59,8 @@ import com.example.model.NeonThemeStylePreferences
 import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.ThemeFontScale
 import com.example.model.ThemeGlassOpacity
-import com.example.model.ThemeInfoBarSize
 import com.example.ui.MubasherUiState
 import com.example.ui.theme.AppThemeTokens
-import com.example.ui.theme.ThemeChannelListLayout
 import com.example.ui.theme.BroadcastBorder
 import com.example.ui.theme.BroadcastSurface
 import com.example.ui.theme.BroadcastSurfaceElevated
@@ -267,230 +265,54 @@ private fun ThemeSelectionCard(
             .border(1.dp, previewTokens.borderSelected, previewTokens.cardShape)
             .padding(5.dp),
       ) {
-        when (previewTokens.channelListLayout) {
-          ThemeChannelListLayout.CINEMA_THEATER -> {
-            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-              Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Transparent TiviMate Theater column + EPG hero
-                Column(
-                  modifier =
-                    Modifier
-                      .weight(0.56f)
-                      .fillMaxSize()
-                      .clip(previewTokens.rowShape)
-                      .background(previewTokens.sidebarBrush)
-                      .padding(3.dp),
-                  verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(previewTokens.pillShape)
-                        .background(previewTokens.cardFocused),
-                  )
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth(0.85f)
-                        .height(6.dp)
-                        .clip(previewTokens.pillShape)
-                        .background(previewTokens.textPrimary.copy(alpha = 0.45f)),
-                  )
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth(0.70f)
-                        .height(6.dp)
-                        .clip(previewTokens.pillShape)
-                        .background(previewTokens.textPrimary.copy(alpha = 0.30f)),
-                  )
-                }
-                Box(modifier = Modifier.weight(0.44f).fillMaxSize())
-              }
-              Spacer(modifier = Modifier.height(3.dp))
-              // Wide panoramic letterbox InfoBar
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(11.dp)
-                    .clip(previewTokens.infoBarShape)
-                    .background(previewTokens.infoBarBrush)
-                    .border(1.dp, previewTokens.accentPrimary, previewTokens.infoBarShape),
-              )
-            }
+        Column(
+          modifier = Modifier.fillMaxSize(),
+          verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Spacer(modifier = Modifier.height(2.dp))
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .size(width = 18.dp, height = 11.dp)
+                  .clip(previewTokens.pillShape)
+                  .background(previewTokens.numberBadgeBrush),
+            )
+            Box(
+              modifier =
+                Modifier
+                  .weight(1f)
+                  .height(6.dp)
+                  .clip(previewTokens.pillShape)
+                  .background(previewTokens.textPrimary.copy(alpha = 0.85f)),
+            )
+            Box(
+              modifier =
+                Modifier
+                  .size(7.dp)
+                  .clip(CircleShape)
+                  .background(previewTokens.liveDotColor),
+            )
           }
-
-          ThemeChannelListLayout.NEON_CYBER_GRID -> {
-            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-              // 2-Column Cyber Grid tiles
-              Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Column(modifier = Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(previewTokens.rowShape)
-                        .background(previewTokens.cardFocused),
-                  )
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(previewTokens.rowShape)
-                        .background(previewTokens.cardElevated)
-                        .border(1.dp, previewTokens.borderDefault, previewTokens.rowShape),
-                  )
-                }
-                Column(modifier = Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(previewTokens.rowShape)
-                        .background(previewTokens.cardElevated)
-                        .border(1.dp, previewTokens.accentSecondary.copy(alpha = 0.7f), previewTokens.rowShape),
-                  )
-                  Box(
-                    modifier =
-                      Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(previewTokens.rowShape)
-                        .background(previewTokens.cardSurface)
-                        .border(1.dp, previewTokens.borderDefault, previewTokens.rowShape),
-                  )
-                }
-              }
-              Spacer(modifier = Modifier.height(3.dp))
-              // Dual-wing split InfoBar
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(
-                  modifier =
-                    Modifier
-                      .weight(1f)
-                      .height(10.dp)
-                      .clip(previewTokens.pillShape)
-                      .background(previewTokens.cardElevated)
-                      .border(1.dp, previewTokens.accentPrimary, previewTokens.pillShape),
-                )
-                Box(
-                  modifier =
-                    Modifier
-                      .weight(1f)
-                      .height(10.dp)
-                      .clip(previewTokens.pillShape)
-                      .background(previewTokens.cardElevated)
-                      .border(1.dp, previewTokens.accentSecondary, previewTokens.pillShape),
-                )
-              }
-            }
-          }
-
-          ThemeChannelListLayout.AURORA_CAROUSEL_DOCK -> {
-            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-              // Top compact capsule pill + open video area
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Box(
-                  modifier =
-                    Modifier
-                      .width(56.dp)
-                      .height(10.dp)
-                      .clip(CircleShape)
-                      .background(previewTokens.infoBarBrush)
-                      .border(1.dp, previewTokens.accentPrimary, CircleShape),
-                )
-              }
-              // Bottom horizontal 3-card carousel
-              Row(
-                modifier = Modifier.fillMaxWidth().height(26.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.Bottom,
-              ) {
-                Box(
-                  modifier =
-                    Modifier
-                      .weight(1f)
-                      .height(20.dp)
-                      .clip(previewTokens.cardShape)
-                      .background(previewTokens.cardSurface),
-                )
-                Box(
-                  modifier =
-                    Modifier
-                      .weight(1.15f)
-                      .height(25.dp)
-                      .clip(previewTokens.cardShape)
-                      .background(previewTokens.cardFocused),
-                )
-                Box(
-                  modifier =
-                    Modifier
-                      .weight(1f)
-                      .height(20.dp)
-                      .clip(previewTokens.cardShape)
-                      .background(previewTokens.cardSurface),
-                )
-              }
-            }
-          }
-
-          else -> {
-            Column(
-              modifier = Modifier.fillMaxSize(),
-              verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Spacer(modifier = Modifier.height(2.dp))
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-              ) {
-                Box(
-                  modifier =
-                    Modifier
-                      .size(width = 18.dp, height = 11.dp)
-                      .clip(previewTokens.pillShape)
-                      .background(previewTokens.numberBadgeBrush),
-                )
-                Box(
-                  modifier =
-                    Modifier
-                      .weight(1f)
-                      .height(6.dp)
-                      .clip(previewTokens.pillShape)
-                      .background(previewTokens.textPrimary.copy(alpha = 0.85f)),
-                )
-                Box(
-                  modifier =
-                    Modifier
-                      .size(7.dp)
-                      .clip(CircleShape)
-                      .background(previewTokens.liveDotColor),
-                )
-              }
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(previewTokens.progressTrackColor),
-              ) {
-                Box(
-                  modifier =
-                    Modifier
-                      .fillMaxWidth(0.68f)
-                      .height(4.dp)
-                      .clip(CircleShape)
-                      .background(previewTokens.progressFillBrush),
-                )
-              }
-            }
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(previewTokens.progressTrackColor),
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth(0.68f)
+                  .height(4.dp)
+                  .clip(CircleShape)
+                  .background(previewTokens.progressFillBrush),
+            )
           }
         }
       }
@@ -780,13 +602,6 @@ private fun CinemaThemeCustomizationCard(
       tagPrefix = "cinema",
     )
 
-    ThemeInfoBarSizeSelector(
-      selectedSize = prefs.infoBarSize,
-      tokens = previewTokens,
-      onSelect = { onUpdate(prefs.copy(infoBarSize = it)) },
-      tagPrefix = "cinema",
-    )
-
     SelectableOptionRow(
       title = strings.themeCinemaShimmerLabel,
       subtitle = strings.themeCinemaShimmerDesc,
@@ -861,20 +676,6 @@ private fun NeonThemeCustomizationCard(
         )
       }
     }
-
-    ThemeGlassOpacitySelector(
-      selectedOpacity = prefs.glassOpacity,
-      tokens = previewTokens,
-      onSelect = { onUpdate(prefs.copy(glassOpacity = it)) },
-      tagPrefix = "neon",
-    )
-
-    ThemeInfoBarSizeSelector(
-      selectedSize = prefs.infoBarSize,
-      tokens = previewTokens,
-      onSelect = { onUpdate(prefs.copy(infoBarSize = it)) },
-      tagPrefix = "neon",
-    )
 
     SelectableOptionRow(
       title = strings.themeNeonAngularLabel,
@@ -963,13 +764,6 @@ private fun AuroraThemeCustomizationCard(
       selectedOpacity = prefs.glassOpacity,
       tokens = previewTokens,
       onSelect = { onUpdate(prefs.copy(glassOpacity = it)) },
-      tagPrefix = "aurora",
-    )
-
-    ThemeInfoBarSizeSelector(
-      selectedSize = prefs.infoBarSize,
-      tokens = previewTokens,
-      onSelect = { onUpdate(prefs.copy(infoBarSize = it)) },
       tagPrefix = "aurora",
     )
 
@@ -1141,42 +935,6 @@ private fun ThemeFontScaleSelector(
         tokens = tokens,
         onClick = { onSelect(scale) },
         testTag = "${tagPrefix}_font_scale_${scale.key}",
-      )
-    }
-  }
-}
-
-@Composable
-private fun ThemeInfoBarSizeSelector(
-  selectedSize: ThemeInfoBarSize,
-  tokens: AppThemeTokens,
-  onSelect: (ThemeInfoBarSize) -> Unit,
-  tagPrefix: String,
-) {
-  val strings = LocalAppStrings.current
-  Text(
-    text = strings.themeInfoBarSizeLabel,
-    style = MaterialTheme.typography.labelLarge,
-    color = tokens.accentPrimary,
-    fontWeight = FontWeight.Bold,
-  )
-  Row(
-    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    ThemeInfoBarSize.entries.forEach { size ->
-      val label =
-        when (size) {
-          ThemeInfoBarSize.SLIM -> strings.themeInfoBarSlim
-          ThemeInfoBarSize.BALANCED -> strings.themeInfoBarBalanced
-          ThemeInfoBarSize.THEATER -> strings.themeInfoBarTheater
-        }
-      ThemeChipOption(
-        label = label,
-        selected = selectedSize == size,
-        tokens = tokens,
-        onClick = { onSelect(size) },
-        testTag = "${tagPrefix}_infobar_size_${size.key}",
       )
     }
   }

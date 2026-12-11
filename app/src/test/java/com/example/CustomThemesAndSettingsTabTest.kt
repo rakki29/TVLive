@@ -16,13 +16,10 @@ import com.example.model.NeonPaletteVariant
 import com.example.model.NeonThemeStylePreferences
 import com.example.model.ThemeFontScale
 import com.example.model.ThemeGlassOpacity
-import com.example.model.ThemeInfoBarSize
 import com.example.ui.MubasherViewModel
 import com.example.ui.components.SettingsTab
 import com.example.ui.theme.AppThemeTokens
 import com.example.ui.theme.ThemeActiveIndicatorStyle
-import com.example.ui.theme.ThemeChannelListLayout
-import com.example.ui.theme.ThemeInfoBarLayout
 import com.example.util.AppUpdateChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,15 +61,12 @@ class CustomThemesAndSettingsTabTest {
           CinemaThemeStylePreferences(
             accentVariant = CinemaAccentVariant.COPPER_EMBER,
             glassOpacity = ThemeGlassOpacity.AIRY,
-            infoBarSize = ThemeInfoBarSize.THEATER,
             showGoldShimmer = false,
             fontScale = ThemeFontScale.LARGE,
           ),
         neon =
           NeonThemeStylePreferences(
             paletteVariant = NeonPaletteVariant.ACID_EMERALD,
-            glassOpacity = ThemeGlassOpacity.DEEP,
-            infoBarSize = ThemeInfoBarSize.SLIM,
             angularGeometry = false,
             showNeonGlow = false,
             fontScale = ThemeFontScale.COMPACT,
@@ -81,7 +75,6 @@ class CustomThemesAndSettingsTabTest {
           AuroraThemeStylePreferences(
             tintVariant = AuroraTintVariant.LAVENDER_MIST,
             glassOpacity = ThemeGlassOpacity.DEEP,
-            infoBarSize = ThemeInfoBarSize.BALANCED,
             pillShapes = false,
             fontScale = ThemeFontScale.LARGE,
           ),
@@ -99,10 +92,6 @@ class CustomThemesAndSettingsTabTest {
     assertFalse(receiverTokens.isRichCustomTheme)
     assertEquals(ThemeActiveIndicatorStyle.STANDARD_BORDER, defaultTokens.activeIndicatorStyle)
     assertEquals(ThemeActiveIndicatorStyle.RECEIVER_ARROW, receiverTokens.activeIndicatorStyle)
-    assertEquals(ThemeChannelListLayout.STANDARD_SIDEBAR, defaultTokens.channelListLayout)
-    assertEquals(ThemeInfoBarLayout.STANDARD_CARD, defaultTokens.infoBarLayout)
-    assertEquals(ThemeChannelListLayout.RECEIVER_PARABOLE, receiverTokens.channelListLayout)
-    assertEquals(ThemeInfoBarLayout.RECEIVER_PANEL, receiverTokens.infoBarLayout)
 
     val styles =
       AllCustomThemeStyles(
@@ -110,15 +99,12 @@ class CustomThemesAndSettingsTabTest {
           CinemaThemeStylePreferences(
             accentVariant = CinemaAccentVariant.ROYAL_RUBY,
             glassOpacity = ThemeGlassOpacity.AIRY,
-            infoBarSize = ThemeInfoBarSize.THEATER,
             showGoldShimmer = false,
             fontScale = ThemeFontScale.LARGE,
           ),
         neon =
           NeonThemeStylePreferences(
             paletteVariant = NeonPaletteVariant.SOLAR_CRIMSON,
-            glassOpacity = ThemeGlassOpacity.BALANCED,
-            infoBarSize = ThemeInfoBarSize.SLIM,
             angularGeometry = true,
             showNeonGlow = true,
             fontScale = ThemeFontScale.COMPACT,
@@ -127,7 +113,6 @@ class CustomThemesAndSettingsTabTest {
           AuroraThemeStylePreferences(
             tintVariant = AuroraTintVariant.NORTHERN_EMERALD,
             glassOpacity = ThemeGlassOpacity.DEEP,
-            infoBarSize = ThemeInfoBarSize.BALANCED,
             pillShapes = true,
             fontScale = ThemeFontScale.STANDARD,
           ),
@@ -135,9 +120,6 @@ class CustomThemesAndSettingsTabTest {
 
     val cinemaTokens = AppThemeTokens.resolve(AppThemeMode.CINEMA_OLED, styles)
     assertTrue(cinemaTokens.isRichCustomTheme)
-    assertEquals(ThemeChannelListLayout.CINEMA_THEATER, cinemaTokens.channelListLayout)
-    assertEquals(ThemeInfoBarLayout.CINEMA_LETTERBOX, cinemaTokens.infoBarLayout)
-    assertEquals(ThemeInfoBarSize.THEATER, cinemaTokens.infoBarSize)
     assertEquals(0.36f, cinemaTokens.surfaceAlpha, 0.001f)
     assertEquals(0.44f, cinemaTokens.panelAlpha, 0.001f)
     assertEquals(ThemeActiveIndicatorStyle.CINEMA_GOLD_BAR, cinemaTokens.activeIndicatorStyle)
@@ -151,10 +133,8 @@ class CustomThemesAndSettingsTabTest {
 
     val neonTokens = AppThemeTokens.resolve(AppThemeMode.NEON_PULSE, styles)
     assertTrue(neonTokens.isRichCustomTheme)
-    assertEquals(ThemeChannelListLayout.NEON_CYBER_GRID, neonTokens.channelListLayout)
-    assertEquals(ThemeInfoBarLayout.NEON_DUAL_POD, neonTokens.infoBarLayout)
-    assertEquals(ThemeInfoBarSize.SLIM, neonTokens.infoBarSize)
-    assertEquals(0.64f, neonTokens.surfaceAlpha, 0.001f)
+    assertEquals(0.78f, neonTokens.surfaceAlpha, 0.001f)
+    assertEquals(0.88f, neonTokens.panelAlpha, 0.001f)
     assertEquals(ThemeActiveIndicatorStyle.NEON_PULSE_DOT, neonTokens.activeIndicatorStyle)
     assertEquals(ThemeFontScale.COMPACT.multiplier, neonTokens.fontScaleMultiplier, 0.001f)
     assertTrue(neonTokens.showAccentHairline)
@@ -162,23 +142,9 @@ class CustomThemesAndSettingsTabTest {
 
     val auroraTokens = AppThemeTokens.resolve(AppThemeMode.AURORA_GLASS, styles)
     assertTrue(auroraTokens.isRichCustomTheme)
-    assertEquals(ThemeChannelListLayout.AURORA_CAROUSEL_DOCK, auroraTokens.channelListLayout)
-    assertEquals(ThemeInfoBarLayout.AURORA_CAPSULE, auroraTokens.infoBarLayout)
-    assertEquals(ThemeInfoBarSize.BALANCED, auroraTokens.infoBarSize)
     assertEquals(0.88f, auroraTokens.surfaceAlpha, 0.001f)
     assertEquals(ThemeActiveIndicatorStyle.AURORA_PILL, auroraTokens.activeIndicatorStyle)
     assertEquals(ThemeFontScale.STANDARD.multiplier, auroraTokens.fontScaleMultiplier, 0.001f)
-
-    // Verify all 5 themes have unique ChannelList & InfoBar architectures
-    val allModes = AppThemeMode.entries
-    assertEquals(
-      5,
-      allModes.map { AppThemeTokens.resolve(it, styles).channelListLayout }.toSet().size,
-    )
-    assertEquals(
-      5,
-      allModes.map { AppThemeTokens.resolve(it, styles).infoBarLayout }.toSet().size,
-    )
   }
 
   @Test
@@ -200,13 +166,12 @@ class CustomThemesAndSettingsTabTest {
 
     vm.resetCustomThemeStyleFor(AppThemeMode.CINEMA_OLED)
     assertEquals(CinemaThemeStylePreferences(), vm.uiState.value.customThemeStyles.cinema)
-    // Neon & Aurora customizations remain intact when only Cinema is reset
     assertEquals(NeonPaletteVariant.ELECTRIC_VIOLET, vm.uiState.value.customThemeStyles.neon.paletteVariant)
     assertEquals(AuroraTintVariant.ARCTIC_SKY, vm.uiState.value.customThemeStyles.aurora.tintVariant)
   }
 
   @Test
-  fun `all languages define non-blank localized strings for Themes tab and 3 new themes`() {
+  fun `all languages define non-blank localized strings for Themes tab and Sports hub`() {
     AppLanguage.entries.forEach { lang ->
       val s = AppStringsProvider.forLanguage(lang)
       assertTrue(s.settingsTabThemes.isNotBlank())
@@ -232,18 +197,22 @@ class CustomThemesAndSettingsTabTest {
       assertTrue(s.themeNeonGlowLabel.isNotBlank())
       assertTrue(s.themeAuroraTintLabel.isNotBlank())
       assertTrue(s.themeAuroraPillLabel.isNotBlank())
-      assertTrue(s.themeInfoBarSizeLabel.isNotBlank())
-      assertTrue(s.themeInfoBarSlim.isNotBlank())
-      assertTrue(s.themeInfoBarBalanced.isNotBlank())
-      assertTrue(s.themeInfoBarTheater.isNotBlank())
+      assertTrue(s.actionSports.isNotBlank())
+      assertTrue(s.sportsScreenTitle.isNotBlank())
+      assertTrue(s.sportsBroadcastsTitle.isNotBlank())
+      assertTrue(s.sportsPremierLeague.isNotBlank())
+      assertTrue(s.sportsLigue1.isNotBlank())
+      assertTrue(s.sportsBundesliga.isNotBlank())
+      assertTrue(s.sportsSerieA.isNotBlank())
+      assertTrue(s.sportsEredivisie.isNotBlank())
       assertTrue(s.updateRepoLinkedLabel(AppUpdateChecker.GITHUB_OWNER_REPO).isNotBlank())
     }
   }
 
   @Test
   fun `release version bump and GitHub update repo match rakki29 TVLive`() {
-    assertEquals(20, BuildConfig.VERSION_CODE)
-    assertEquals("2.7", BuildConfig.VERSION_NAME)
+    assertEquals(21, BuildConfig.VERSION_CODE)
+    assertEquals("2.8", BuildConfig.VERSION_NAME)
     assertEquals("rakki29/TVLive", AppUpdateChecker.GITHUB_OWNER_REPO)
   }
 }

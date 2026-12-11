@@ -34,6 +34,7 @@ import com.example.network.NetworkRuntimeConfig
 import com.example.util.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -44,6 +45,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.StringReader
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -469,7 +471,6 @@ class PlaylistRepository(private val context: Context) {
               CinemaThemeStylePreferences(
                 accentVariant = CinemaAccentVariant.fromKey(cin.optString("accent", "")),
                 glassOpacity = ThemeGlassOpacity.fromKey(cin.optString("opacity", ThemeGlassOpacity.BALANCED.key)),
-                infoBarSize = com.example.model.ThemeInfoBarSize.fromKey(cin.optString("infoBarSize", "")),
                 showGoldShimmer = cin.optBoolean("shimmer", true),
                 fontScale = ThemeFontScale.fromKey(cin.optString("fontScale", "")),
               )
@@ -480,8 +481,6 @@ class PlaylistRepository(private val context: Context) {
             if (neo != null) {
               NeonThemeStylePreferences(
                 paletteVariant = NeonPaletteVariant.fromKey(neo.optString("palette", "")),
-                glassOpacity = ThemeGlassOpacity.fromKey(neo.optString("opacity", ThemeGlassOpacity.BALANCED.key)),
-                infoBarSize = com.example.model.ThemeInfoBarSize.fromKey(neo.optString("infoBarSize", "")),
                 angularGeometry = neo.optBoolean("angular", true),
                 showNeonGlow = neo.optBoolean("glow", true),
                 fontScale = ThemeFontScale.fromKey(neo.optString("fontScale", "")),
@@ -494,7 +493,6 @@ class PlaylistRepository(private val context: Context) {
               AuroraThemeStylePreferences(
                 tintVariant = AuroraTintVariant.fromKey(aur.optString("tint", "")),
                 glassOpacity = ThemeGlassOpacity.fromKey(aur.optString("opacity", ThemeGlassOpacity.AIRY.key)),
-                infoBarSize = com.example.model.ThemeInfoBarSize.fromKey(aur.optString("infoBarSize", "")),
                 pillShapes = aur.optBoolean("pills", true),
                 fontScale = ThemeFontScale.fromKey(aur.optString("fontScale", "")),
               )
@@ -517,7 +515,6 @@ class PlaylistRepository(private val context: Context) {
             JSONObject().apply {
               put("accent", styles.cinema.accentVariant.key)
               put("opacity", styles.cinema.glassOpacity.key)
-              put("infoBarSize", styles.cinema.infoBarSize.key)
               put("shimmer", styles.cinema.showGoldShimmer)
               put("fontScale", styles.cinema.fontScale.key)
             },
@@ -526,8 +523,6 @@ class PlaylistRepository(private val context: Context) {
             "neon",
             JSONObject().apply {
               put("palette", styles.neon.paletteVariant.key)
-              put("opacity", styles.neon.glassOpacity.key)
-              put("infoBarSize", styles.neon.infoBarSize.key)
               put("angular", styles.neon.angularGeometry)
               put("glow", styles.neon.showNeonGlow)
               put("fontScale", styles.neon.fontScale.key)
@@ -538,7 +533,6 @@ class PlaylistRepository(private val context: Context) {
             JSONObject().apply {
               put("tint", styles.aurora.tintVariant.key)
               put("opacity", styles.aurora.glassOpacity.key)
-              put("infoBarSize", styles.aurora.infoBarSize.key)
               put("pills", styles.aurora.pillShapes)
               put("fontScale", styles.aurora.fontScale.key)
             },
@@ -1126,26 +1120,30 @@ class PlaylistRepository(private val context: Context) {
       }
     }
 
-  private fun epgCacheFile(): File = File(context.cacheDir, "cached_epg.xml")
+  private fun epgCacheFile(index: Int = 0): File =
+    if (index == 0) File(context.cacheDir, "cached_epg.xml")
+    else File(context.cacheDir, "cached_epg_src_$index.xml")
 
-  private fun readCachedEpgXml(): String? =
+  private fun readCachedEpgXml(index: Int = 0): String? =
     try {
-      val file = epgCacheFile()
+      val file = epgCacheFile(index)
       if (file.exists() && file.length() > 0L) {
         file.readText(Charsets.UTF_8)
-      } else {
+      } else if (index == 0) {
         prefs.getString(AppConstants.KEY_CACHED_EPG_XML, null)
+      } else {
+        null
       }
     } catch (t: Throwable) {
-      AppLogger.logError("readCachedEpgXml", t)
+      AppLogger.logError("readCachedEpgXml($index)", t)
       null
     }
 
-  private fun writeCachedEpgXml(xml: String) {
+  private fun writeCachedEpgXml(xml: String, index: Int = 0) {
     try {
-      epgCacheFile().writeText(xml, Charsets.UTF_8)
+      epgCacheFile(index).writeText(xml, Charsets.UTF_8)
     } catch (t: Throwable) {
-      AppLogger.logError("writeCachedEpgXml", t)
+      AppLogger.logError("writeCachedEpgXml($index)", t)
     }
   }
 
@@ -1166,19 +1164,29 @@ class PlaylistRepository(private val context: Context) {
   suspend fun loadCachedEpg(language: AppLanguage = getLanguage()): Map<String, ChannelEpg> =
     withContext(Dispatchers.IO) {
       val moroccanMap = MoroccanEpgProvider.loadCachedMoroccanEpg(context.cacheDir, language)
-      val cachedXml = readCachedEpgXml()
-      val xmltvMap = if (!cachedXml.isNullOrBlank()) parseXmlTv(cachedXml) else emptyMap()
-      xmltvMap + moroccanMap
+      val frenchSportsMap = FrenchSportsEpgProvider.loadCachedFrenchSportsEpg(context.cacheDir)
+      val cachedXmlMaps =
+        (0..AppConstants.DEFAULT_FRENCH_EPG_URLS.size).mapNotNull { idx ->
+          val xml = readCachedEpgXml(idx)
+          if (!xml.isNullOrBlank()) runCatching { parseXmlTv(xml) }.getOrNull() else null
+        }
+      mergeChannelEpgMaps(cachedXmlMaps + listOf(frenchSportsMap, moroccanMap))
     }
 
-  suspend fun fetchEpg(epgUrlOverride: String): Map<String, ChannelEpg> =
+  suspend fun fetchEpg(
+    epgUrlOverride: String,
+    forceSportsRefresh: Boolean = false,
+  ): Map<String, ChannelEpg> =
     withContext(Dispatchers.IO) {
       val language = getLanguage()
-      val effectiveUrl =
-        epgUrlOverride
-          .ifBlank { AppConstants.OPTIONAL_XMLTV_EPG_URL }
-          .ifBlank { AppConstants.DEFAULT_FRENCH_XMLTV_EPG_URL }
-          .trim()
+      val candidateUrls =
+        buildList {
+          val custom = epgUrlOverride.trim().ifBlank { AppConstants.OPTIONAL_XMLTV_EPG_URL.trim() }
+          if (custom.isNotEmpty()) add(custom)
+          AppConstants.DEFAULT_FRENCH_EPG_URLS.forEach { url ->
+            if (url !in this) add(url)
+          }
+        }
 
       coroutineScope {
         val moroccanDeferred =
@@ -1190,46 +1198,59 @@ class PlaylistRepository(private val context: Context) {
             )
           }
 
-        val xmltvMap =
-          if (effectiveUrl.isBlank()) {
-            val cachedXml = readCachedEpgXml()
-            if (!cachedXml.isNullOrBlank()) parseXmlTv(cachedXml) else emptyMap()
-          } else {
-            try {
-              AppLogger.log("Fetching XMLTV EPG: $effectiveUrl")
-              val request =
-                Request.Builder()
-                  .url(effectiveUrl)
-                  .header("User-Agent", AppConstants.STREAM_USER_AGENT)
-                  .build()
-              httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                  AppLogger.log("EPG HTTP ${response.code}")
-                  val cachedXml = readCachedEpgXml()
-                  if (!cachedXml.isNullOrBlank()) parseXmlTv(cachedXml) else emptyMap()
-                } else {
-                  val bytes = response.body?.bytes() ?: ByteArray(0)
-                  val xml = decodeEpgPayload(bytes, effectiveUrl)
-                  if (xml.isBlank()) {
-                    val cachedXml = readCachedEpgXml()
-                    if (!cachedXml.isNullOrBlank()) parseXmlTv(cachedXml) else emptyMap()
-                  } else {
-                    writeCachedEpgXml(xml)
-                    val parsed = parseXmlTv(xml)
-                    AppLogger.log("Parsed EPG for ${parsed.size} channels")
-                    parsed
+        val frenchSportsDeferred =
+          async {
+            FrenchSportsEpgProvider.fetchFrenchSportsEpgMap(
+              httpClient = httpClient,
+              cacheDir = context.cacheDir,
+              forceRefresh = forceSportsRefresh,
+            )
+          }
+
+        val xmltvDeferreds =
+          candidateUrls.mapIndexed { idx, targetUrl ->
+            async {
+              val parsed =
+                runCatching {
+                  AppLogger.log("Fetching XMLTV EPG [$idx]: $targetUrl")
+                  val request =
+                    Request.Builder()
+                      .url(targetUrl)
+                      .header("User-Agent", AppConstants.STREAM_USER_AGENT)
+                      .build()
+                  httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                      AppLogger.log("EPG HTTP ${response.code} ($targetUrl)")
+                      null
+                    } else {
+                      val bytes = response.body?.bytes() ?: ByteArray(0)
+                      val xml = decodeEpgPayload(bytes, targetUrl)
+                      if (xml.isBlank()) {
+                        null
+                      } else {
+                        writeCachedEpgXml(xml, idx)
+                        parseXmlTv(xml).also {
+                          AppLogger.log("Parsed EPG [$idx] for ${it.size} channels")
+                        }
+                      }
+                    }
                   }
-                }
-              }
-            } catch (t: Throwable) {
-              AppLogger.logError("fetchEpg", t)
-              val cachedXml = readCachedEpgXml()
-              if (!cachedXml.isNullOrBlank()) parseXmlTv(cachedXml) else emptyMap()
+                }.onFailure { t ->
+                  AppLogger.logError("fetchEpg($targetUrl)", t)
+                }.getOrNull()
+
+              parsed
+                ?: readCachedEpgXml(idx)
+                  ?.takeIf { it.isNotBlank() }
+                  ?.let { cached -> runCatching { parseXmlTv(cached) }.getOrNull() }
+                ?: emptyMap()
             }
           }
 
+        val xmlMaps = xmltvDeferreds.awaitAll()
+        val frenchSportsMap = runCatching { frenchSportsDeferred.await() }.getOrDefault(emptyMap())
         val moroccanMap = runCatching { moroccanDeferred.await() }.getOrDefault(emptyMap())
-        xmltvMap + moroccanMap
+        mergeChannelEpgMaps(xmlMaps + listOf(frenchSportsMap, moroccanMap))
       }
     }
 
@@ -1835,40 +1856,40 @@ class PlaylistRepository(private val context: Context) {
         "RMCStory.fr" to listOf("RMCStory.fr", "Numero23.fr", "fr_rmcstory"),
         "RMCDecouverte.fr" to listOf("RMCDecouverte.fr", "RMCDécouverte.fr", "fr_rmcdecouverte"),
         "CStar.fr" to listOf("CStar.fr", "CSTAR.fr", "D17.fr", "fr_cstar"),
-        "InfosportPlus.fr" to listOf("InfosportPlus.fr", "Infosport.fr", "fr_infosport"),
-        "CanalPlus.fr" to listOf("CanalPlus.fr", "Canal+.fr", "Canal.fr", "fr_canalplus"),
-        "CanalPlusCinema.fr" to listOf("CanalPlusCinema.fr", "CanalPlusCinemas.fr", "Canal+Cinema.fr", "Canal+Cinémas.fr", "fr_canalplus_cinema"),
-        "CanalPlusSeries.fr" to listOf("CanalPlusSeries.fr", "Canal+Series.fr", "Canal+Séries.fr", "fr_canalplus_series"),
-        "CanalPlusKids.fr" to listOf("CanalPlusKids.fr", "CanalPlusFamily.fr", "Canal+Kids.fr", "Canal+Family.fr", "fr_canalplus_family"),
-        "CanalPlusDocs.fr" to listOf("CanalPlusDocs.fr", "Canal+Docs.fr", "fr_canalplus_docs"),
-        "CanalPlusBoxOffice.fr" to listOf("CanalPlusBoxOffice.fr", "Canal+BoxOffice.fr", "fr_canalplus_boxoffice"),
-        "CanalPlusGrandEcran.fr" to listOf("CanalPlusGrandEcran.fr", "Canal+GrandEcran.fr", "Canal+GrandÉcran.fr", "fr_canalplus_grand_ecran"),
+        "InfosportPlus.fr" to listOf("InfosportPlus.fr", "Infosport+.fr", "Infosport.fr", "INFOSPORT+.fr", "fr_infosport"),
+        "CanalPlus.fr" to listOf("CanalPlus.fr", "Canal+.fr", "CANAL+.fr", "Canal.fr", "fr_canalplus"),
+        "CanalPlusCinema.fr" to listOf("CanalPlusCinema.fr", "CanalPlusCinemas.fr", "Canal+Cinema.fr", "Canal+Cinémas.fr", "CANAL+CINEMA.fr", "fr_canalplus_cinema"),
+        "CanalPlusSeries.fr" to listOf("CanalPlusSeries.fr", "Canal+Series.fr", "Canal+Séries.fr", "CANAL+SERIES.fr", "fr_canalplus_series"),
+        "CanalPlusKids.fr" to listOf("CanalPlusKids.fr", "CanalPlusFamily.fr", "Canal+Kids.fr", "Canal+Family.fr", "CANAL+KIDS.fr", "fr_canalplus_family"),
+        "CanalPlusDocs.fr" to listOf("CanalPlusDocs.fr", "Canal+Docs.fr", "CANAL+DOCS.fr", "fr_canalplus_docs"),
+        "CanalPlusBoxOffice.fr" to listOf("CanalPlusBoxOffice.fr", "Canal+BoxOffice.fr", "CANAL+BOXOFFICE.fr", "fr_canalplus_boxoffice"),
+        "CanalPlusGrandEcran.fr" to listOf("CanalPlusGrandEcran.fr", "Canal+GrandEcran.fr", "Canal+GrandÉcran.fr", "CANAL+GRANDECRAN.fr", "fr_canalplus_grand_ecran"),
         "OCS.fr" to listOf("OCS.fr", "OCSMax.fr", "OCSChoc.fr", "OCSGeants.fr", "fr_ocs"),
-        "CanalPlusLive1.fr" to listOf("CanalPlusLive1.fr", "Canal+Live1.fr", "CanalPlusEvent1.fr", "fr_canalplus_live1"),
-        "CanalPlusLive2.fr" to listOf("CanalPlusLive2.fr", "Canal+Live2.fr", "CanalPlusEvent2.fr", "fr_canalplus_live2"),
-        "CanalPlusLive3.fr" to listOf("CanalPlusLive3.fr", "Canal+Live3.fr", "fr_canalplus_live3"),
-        "CanalPlusLive4.fr" to listOf("CanalPlusLive4.fr", "Canal+Live4.fr", "fr_canalplus_live4"),
-        "CanalPlusLive5.fr" to listOf("CanalPlusLive5.fr", "Canal+Live5.fr", "fr_canalplus_live5"),
-        "CanalPlusLive6.fr" to listOf("CanalPlusLive6.fr", "Canal+Live6.fr", "fr_canalplus_live6"),
-        "CanalPlusLive7.fr" to listOf("CanalPlusLive7.fr", "Canal+Live7.fr", "fr_canalplus_live7"),
-        "CanalPlusLive8.fr" to listOf("CanalPlusLive8.fr", "Canal+Live8.fr", "fr_canalplus_live8"),
-        "CanalPlusLive9.fr" to listOf("CanalPlusLive9.fr", "Canal+Live9.fr", "fr_canalplus_live9"),
-        "CanalPlusLive10.fr" to listOf("CanalPlusLive10.fr", "Canal+Live10.fr", "fr_canalplus_live10"),
-        "CanalPlusLive11.fr" to listOf("CanalPlusLive11.fr", "Canal+Live11.fr", "fr_canalplus_live11"),
-        "CanalPlusLive12.fr" to listOf("CanalPlusLive12.fr", "Canal+Live12.fr", "fr_canalplus_live12"),
+        "CanalPlusLive1.fr" to listOf("CanalPlusLive1.fr", "Canal+Live1.fr", "CANAL+LIVE.1.fr", "CanalPlusLive.1.fr", "Canal+Live.1.fr", "CANAL+ LIVE 1.fr", "CanalPlusEvent1.fr", "fr_canalplus_live1"),
+        "CanalPlusLive2.fr" to listOf("CanalPlusLive2.fr", "Canal+Live2.fr", "CANAL+LIVE.2.fr", "CanalPlusLive.2.fr", "Canal+Live.2.fr", "CANAL+ LIVE 2.fr", "CanalPlusEvent2.fr", "fr_canalplus_live2"),
+        "CanalPlusLive3.fr" to listOf("CanalPlusLive3.fr", "Canal+Live3.fr", "CANAL+LIVE.3.fr", "CanalPlusLive.3.fr", "Canal+Live.3.fr", "CANAL+ LIVE 3.fr", "fr_canalplus_live3"),
+        "CanalPlusLive4.fr" to listOf("CanalPlusLive4.fr", "Canal+Live4.fr", "CANAL+LIVE.4.fr", "CanalPlusLive.4.fr", "Canal+Live.4.fr", "CANAL+ LIVE 4.fr", "fr_canalplus_live4"),
+        "CanalPlusLive5.fr" to listOf("CanalPlusLive5.fr", "Canal+Live5.fr", "CANAL+LIVE.5.fr", "CanalPlusLive.5.fr", "Canal+Live.5.fr", "CANAL+ LIVE 5.fr", "fr_canalplus_live5"),
+        "CanalPlusLive6.fr" to listOf("CanalPlusLive6.fr", "Canal+Live6.fr", "CANAL+LIVE.6.fr", "CanalPlusLive.6.fr", "Canal+Live.6.fr", "CANAL+ LIVE 6.fr", "fr_canalplus_live6"),
+        "CanalPlusLive7.fr" to listOf("CanalPlusLive7.fr", "Canal+Live7.fr", "CANAL+LIVE.7.fr", "CanalPlusLive.7.fr", "Canal+Live.7.fr", "CANAL+ LIVE 7.fr", "fr_canalplus_live7"),
+        "CanalPlusLive8.fr" to listOf("CanalPlusLive8.fr", "Canal+Live8.fr", "CANAL+LIVE.8.fr", "CanalPlusLive.8.fr", "Canal+Live.8.fr", "CANAL+ LIVE 8.fr", "fr_canalplus_live8"),
+        "CanalPlusLive9.fr" to listOf("CanalPlusLive9.fr", "Canal+Live9.fr", "CANAL+LIVE.9.fr", "CanalPlusLive.9.fr", "Canal+Live.9.fr", "CANAL+ LIVE 9.fr", "fr_canalplus_live9"),
+        "CanalPlusLive10.fr" to listOf("CanalPlusLive10.fr", "Canal+Live10.fr", "CANAL+LIVE.10.fr", "CanalPlusLive.10.fr", "Canal+Live.10.fr", "CANAL+ LIVE 10.fr", "fr_canalplus_live10"),
+        "CanalPlusLive11.fr" to listOf("CanalPlusLive11.fr", "Canal+Live11.fr", "CANAL+LIVE.11.fr", "CanalPlusLive.11.fr", "Canal+Live.11.fr", "CANAL+ LIVE 11.fr", "fr_canalplus_live11"),
+        "CanalPlusLive12.fr" to listOf("CanalPlusLive12.fr", "Canal+Live12.fr", "CANAL+LIVE.12.fr", "CanalPlusLive.12.fr", "Canal+Live.12.fr", "CANAL+ LIVE 12.fr", "fr_canalplus_live12"),
         "TF1SeriesFilms.fr" to listOf("TF1SeriesFilms.fr", "TF1SériesFilms.fr", "HD1.fr", "fr_tf1_series_films"),
         "Cherie25.fr" to listOf("Cherie25.fr", "Chérie25.fr", "fr_cherie25"),
         "RTL9.fr" to listOf("RTL9.fr", "fr_rtl9"),
         "ParisPremiere.fr" to listOf("ParisPremiere.fr", "ParisPremière.fr", "fr_paris_premiere"),
         "Teva.fr" to listOf("Teva.fr", "Téva.fr", "fr_teva"),
-        "CanalPlusSport.fr" to listOf("CanalPlusSport.fr", "Canal+Sport.fr", "fr_canalplus_sport"),
-        "CanalPlusFoot.fr" to listOf("CanalPlusFoot.fr", "Canal+Foot.fr", "fr_canalplus_foot"),
-        "CanalPlusSport360.fr" to listOf("CanalPlusSport360.fr", "Canal+Sport360.fr", "CanalPlusDecale.fr", "fr_canalplus_sport360"),
-        "Eurosport1.fr" to listOf("Eurosport1.fr", "Eurosport.fr", "fr_eurosport1"),
-        "Eurosport2.fr" to listOf("Eurosport2.fr", "fr_eurosport2"),
-        "beINSports1.fr" to listOf("beINSports1.fr", "beINSport1.fr", "fr_bein_sports1"),
-        "beINSports2.fr" to listOf("beINSports2.fr", "beINSport2.fr", "fr_bein_sports2"),
-        "beINSports3.fr" to listOf("beINSports3.fr", "beINSport3.fr", "fr_bein_sports3"),
+        "CanalPlusSport.fr" to listOf("CanalPlusSport.fr", "Canal+Sport.fr", "CANAL+SPORT.fr", "Canal+ Sport.fr", "fr_canalplus_sport"),
+        "CanalPlusFoot.fr" to listOf("CanalPlusFoot.fr", "Canal+Foot.fr", "CANAL+FOOT.fr", "Canal+ Foot.fr", "fr_canalplus_foot"),
+        "CanalPlusSport360.fr" to listOf("CanalPlusSport360.fr", "Canal+Sport360.fr", "CANAL+SPORT360.fr", "Canal+.Sport360.fr", "CanalPlusDecale.fr", "fr_canalplus_sport360"),
+        "Eurosport1.fr" to listOf("Eurosport1.fr", "Eurosport.fr", "EUROSPORT1.fr", "fr_eurosport1"),
+        "Eurosport2.fr" to listOf("Eurosport2.fr", "EUROSPORT2.fr", "fr_eurosport2"),
+        "beINSports1.fr" to listOf("beINSports1.fr", "beINSport1.fr", "BEINSPORTS1.fr", "beIN.SPORTS.1.fr", "fr_bein_sports1"),
+        "beINSports2.fr" to listOf("beINSports2.fr", "beINSport2.fr", "BEINSPORTS2.fr", "beIN.SPORTS.2.fr", "fr_bein_sports2"),
+        "beINSports3.fr" to listOf("beINSports3.fr", "beINSport3.fr", "BEINSPORTS3.fr", "beIN.SPORTS.3.fr", "fr_bein_sports3"),
         "RMCSport1.fr" to listOf("RMCSport1.fr", "fr_rmc_sport1"),
         "RMCSport2.fr" to listOf("RMCSport2.fr", "fr_rmc_sport2"),
         "Automoto.fr" to listOf("Automoto.fr", "ABMoteurs.fr", "fr_automoto"),
@@ -3213,6 +3234,51 @@ class PlaylistRepository(private val context: Context) {
     @Volatile private var cachedNormalizedEpgMap: Map<String, ChannelEpg> = emptyMap()
     @Volatile private var cachedStrippedEpgMap: Map<String, ChannelEpg> = emptyMap()
 
+    private val EPG_DOMAIN_SUFFIX_REGEX =
+      Regex("""\.(?:fr|tv|ma|qa|ae|sa|uk|de|it|nl|es|be|ch|org|net|com|hd|fhd|uhd|4k)$""", RegexOption.IGNORE_CASE)
+
+    internal fun epgLookupTokens(raw: String): List<String> {
+      val trimmed = raw.trim()
+      if (trimmed.isEmpty()) return emptyList()
+      val withoutCountry = EPG_DOMAIN_SUFFIX_REGEX.replace(trimmed, "")
+      val folded =
+        Normalizer.normalize(withoutCountry, Normalizer.Form.NFD)
+          .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+          .lowercase(Locale.US)
+      val plusToken = folded.replace("+", "plus").replace(Regex("[^a-z0-9]"), "")
+      val plainToken = folded.replace("+", "").replace(Regex("[^a-z0-9]"), "")
+      return buildList {
+        if (plusToken.length >= 2) add(plusToken)
+        if (plainToken.length >= 2 && plainToken != plusToken) add(plainToken)
+      }
+    }
+
+    internal fun mergeChannelEpgMaps(maps: List<Map<String, ChannelEpg>>): Map<String, ChannelEpg> {
+      if (maps.isEmpty()) return emptyMap()
+      val now = System.currentTimeMillis()
+      val merged = LinkedHashMap<String, ChannelEpg>()
+      for (map in maps) {
+        map.forEach { (key, incoming) ->
+          val existing = merged[key]
+          if (existing == null) {
+            merged[key] = incoming
+          } else {
+            val combinedPrograms =
+              (existing.upcoming + incoming.upcoming)
+                .distinctBy { "${it.startMillis}_${it.title.trim().lowercase(Locale.US)}" }
+                .sortedBy { it.startMillis }
+                .take(96)
+            val current = combinedPrograms.firstOrNull { now in it.startMillis..it.endMillis }
+              ?: incoming.current ?: existing.current
+            val next = combinedPrograms.firstOrNull { it.startMillis > now }
+              ?: incoming.next ?: existing.next
+            merged[key] = ChannelEpg(current = current, next = next, upcoming = combinedPrograms)
+          }
+        }
+      }
+      return merged
+    }
+
     private fun getOrBuildEpgIndexes(
       epgMap: Map<String, ChannelEpg>,
     ): Pair<Map<String, ChannelEpg>, Map<String, ChannelEpg>> {
@@ -3220,14 +3286,12 @@ class PlaylistRepository(private val context: Context) {
         return cachedNormalizedEpgMap to cachedStrippedEpgMap
       }
       val normalized = HashMap<String, ChannelEpg>(epgMap.size * 2)
-      val stripped = HashMap<String, ChannelEpg>(epgMap.size)
+      val stripped = HashMap<String, ChannelEpg>(epgMap.size * 2)
       epgMap.forEach { (k, v) ->
         normalized.putIfAbsent(k.trim().lowercase(Locale.US), v)
-        if (!k.startsWith("name:")) {
-          val token = k.substringBefore('.').lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "")
-          if (token.length >= 2) {
-            stripped.putIfAbsent(token, v)
-          }
+        val cleanKey = if (k.startsWith("name:")) k.removePrefix("name:") else k
+        epgLookupTokens(cleanKey).forEach { token ->
+          stripped.putIfAbsent(token, v)
         }
       }
       cachedNormalizedEpgMap = normalized
@@ -3264,12 +3328,10 @@ class PlaylistRepository(private val context: Context) {
       }
 
       val tokenCandidates =
-        listOf(channel.epgId.substringBefore('.'), channel.nameEn, channel.id.removePrefix("fr_"))
-          .map { it.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "") }
+        listOf(channel.epgId, channel.nameEn, channel.id.removePrefix("fr_"))
+          .flatMap { epgLookupTokens(it) }
       for (token in tokenCandidates) {
-        if (token.length >= 2) {
-          strippedMap[token]?.let { return it }
-        }
+        strippedMap[token]?.let { return it }
       }
       return null
     }

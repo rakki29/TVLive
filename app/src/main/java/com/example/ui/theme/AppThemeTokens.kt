@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.AllCustomThemeStyles
 import com.example.model.AppThemeMode
-import com.example.model.ThemeInfoBarSize
 
 enum class ThemeActiveIndicatorStyle {
   STANDARD_BORDER,
@@ -20,29 +19,10 @@ enum class ThemeActiveIndicatorStyle {
   AURORA_PILL,
 }
 
-enum class ThemeChannelListLayout {
-  STANDARD_SIDEBAR,
-  RECEIVER_PARABOLE,
-  CINEMA_THEATER,
-  NEON_CYBER_GRID,
-  AURORA_CAROUSEL_DOCK,
-}
-
-enum class ThemeInfoBarLayout {
-  STANDARD_CARD,
-  RECEIVER_PANEL,
-  CINEMA_LETTERBOX,
-  NEON_DUAL_POD,
-  AURORA_CAPSULE,
-}
-
 @Immutable
 data class AppThemeTokens(
   val mode: AppThemeMode,
   val isRichCustomTheme: Boolean,
-  val channelListLayout: ThemeChannelListLayout,
-  val infoBarLayout: ThemeInfoBarLayout,
-  val infoBarSize: ThemeInfoBarSize,
   val surfaceAlpha: Float,
   val panelAlpha: Float,
   val backdropOverlayColor: Color,
@@ -103,9 +83,6 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.DEFAULT,
         isRichCustomTheme = false,
-        channelListLayout = ThemeChannelListLayout.STANDARD_SIDEBAR,
-        infoBarLayout = ThemeInfoBarLayout.STANDARD_CARD,
-        infoBarSize = ThemeInfoBarSize.BALANCED,
         surfaceAlpha = 0.90f,
         panelAlpha = 0.94f,
         backdropOverlayColor = BroadcastBackground.copy(alpha = 0.95f),
@@ -155,9 +132,6 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.RECEIVER,
         isRichCustomTheme = false,
-        channelListLayout = ThemeChannelListLayout.RECEIVER_PARABOLE,
-        infoBarLayout = ThemeInfoBarLayout.RECEIVER_PANEL,
-        infoBarSize = ThemeInfoBarSize.BALANCED,
         surfaceAlpha = 0.92f,
         panelAlpha = 0.96f,
         backdropOverlayColor = Color(0xFF040B1F).copy(alpha = 0.96f),
@@ -221,9 +195,6 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.CINEMA_OLED,
         isRichCustomTheme = true,
-        channelListLayout = ThemeChannelListLayout.CINEMA_THEATER,
-        infoBarLayout = ThemeInfoBarLayout.CINEMA_LETTERBOX,
-        infoBarSize = cfg.infoBarSize,
         surfaceAlpha = surfaceAlpha,
         panelAlpha = panelAlpha,
         backdropOverlayColor = Color(0xFF030305).copy(alpha = (panelAlpha + 0.08f).coerceAtMost(0.97f)),
@@ -282,8 +253,8 @@ data class AppThemeTokens(
       val cfg = styles.neon
       val primary = Color(cfg.paletteVariant.primaryArgb)
       val secondary = Color(cfg.paletteVariant.secondaryArgb)
-      val surfaceAlpha = cfg.glassOpacity.surfaceAlpha
-      val panelAlpha = cfg.glassOpacity.panelAlpha
+      val surfaceAlpha = 0.78f
+      val panelAlpha = 0.88f
       val techDeep = Color(0xFF060714).copy(alpha = panelAlpha)
       val techMid = Color(0xFF0D1026).copy(alpha = panelAlpha)
       val dualBrush = Brush.horizontalGradient(listOf(primary, secondary))
@@ -314,9 +285,6 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.NEON_PULSE,
         isRichCustomTheme = true,
-        channelListLayout = ThemeChannelListLayout.NEON_CYBER_GRID,
-        infoBarLayout = ThemeInfoBarLayout.NEON_DUAL_POD,
-        infoBarSize = cfg.infoBarSize,
         surfaceAlpha = surfaceAlpha,
         panelAlpha = panelAlpha,
         backdropOverlayColor = Color(0xFF040510).copy(alpha = (panelAlpha + 0.08f).coerceAtMost(0.96f)),
@@ -385,9 +353,6 @@ data class AppThemeTokens(
       return AppThemeTokens(
         mode = AppThemeMode.AURORA_GLASS,
         isRichCustomTheme = true,
-        channelListLayout = ThemeChannelListLayout.AURORA_CAROUSEL_DOCK,
-        infoBarLayout = ThemeInfoBarLayout.AURORA_CAPSULE,
-        infoBarSize = cfg.infoBarSize,
         surfaceAlpha = surfaceAlpha,
         panelAlpha = panelAlpha,
         backdropOverlayColor = Color(0xFF061019).copy(alpha = (panelAlpha + 0.14f).coerceAtMost(0.94f)),
