@@ -14,6 +14,8 @@ import com.example.network.NetworkProxyMode
 import com.example.network.NetworkRuntimeConfig
 import com.example.network.PersistentSessionCookieJar
 import com.example.util.AppLogger
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -24,6 +26,13 @@ class App : Application(), ImageLoaderFactory {
 
   val sharedOkHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
+      .dispatcher(
+        Dispatcher().apply {
+          maxRequests = 12
+          maxRequestsPerHost = 4
+        }
+      )
+      .connectionPool(ConnectionPool(4, 2, TimeUnit.MINUTES))
       .proxySelector(DynamicNetworkProxySelector)
       .dns(DynamicDohDns)
       .cookieJar(sessionCookieJar)
@@ -311,51 +320,13 @@ class App : Application(), ImageLoaderFactory {
   override fun onCreate() {
     super.onCreate()
     try {
-      com.example.data.LogoCacheManager.initialize(this)
-      val prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
-      val proxyMode = NetworkProxyMode.fromKey(prefs.getString(AppConstants.KEY_NETWORK_PROXY_MODE, null))
-      val frPriority =
-        com.example.network.FranceTntSourcePriority.fromKey(
-          prefs.getString(AppConstants.KEY_FRANCE_TNT_SOURCE_PRIORITY, null)
-        )
-      val rememberFrLinks =
-        prefs.getBoolean(AppConstants.KEY_REMEMBER_FRANCE_WORKING_URLS, true)
-      val frOverrides =
-        buildMap {
-          val raw = prefs.getString(AppConstants.KEY_FRANCE_CHANNEL_SOURCE_OVERRIDES_JSON, null)
-          if (!raw.isNullOrBlank()) {
-            runCatching {
-              val obj = org.json.JSONObject(raw)
-              obj.keys().forEach { key ->
-                val mode = com.example.network.ChannelSourceOverride.fromKey(obj.optString(key, "off"))
-                if (mode != com.example.network.ChannelSourceOverride.OFF) {
-                  put(key, mode)
-                }
-              }
-            }
-          }
-        }
-      NetworkRuntimeConfig.update(
-        NetworkPreferences(
-          dohProvider = DohProvider.fromKey(prefs.getString(AppConstants.KEY_DOH_PROVIDER, null)),
-          hlsProxyUrl = prefs.getString(AppConstants.KEY_HLS_PROXY_URL, "").orEmpty(),
-          proxyFranceTntOnly = prefs.getBoolean(AppConstants.KEY_PROXY_FRANCE_ONLY, true),
-          networkProxyMode = proxyMode,
-          networkProxyHost = prefs.getString(AppConstants.KEY_NETWORK_PROXY_HOST, "").orEmpty(),
-          networkProxyPort = prefs.getInt(AppConstants.KEY_NETWORK_PROXY_PORT, proxyMode.defaultPort),
-          franceTntSourcePriority = frPriority,
-          rememberWorkingFranceStreams = rememberFrLinks,
-          franceChannelSourceOverrides = frOverrides,
-        )
-      )
-      AppLogger.log("App.onCreate: fast startup initialized.")
+      AppLogger.log("App.onCreate: lightweight UI-safe init.")
       val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
       Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
         AppLogger.logError("UncaughtException on ${thread.name}", throwable)
-        if (thread.name != "main") {
-          return@setDefaultUncaughtExceptionHandler
+        if (throwable is Error || thread.name == "main") {
+          previousHandler?.uncaughtException(thread, throwable)
         }
-        previousHandler?.uncaughtException(thread, throwable)
       }
     } catch (t: Throwable) {
       AppLogger.logError("App.onCreate", t)
@@ -390,9 +361,72 @@ class App : Application(), ImageLoaderFactory {
   }
 
   companion object {
+    @Volatile
+    private var networkConfigInitialized = false
+
+    fun markNetworkConfigLoaded() {
+      networkConfigInitialized = true
+    }
+
+    fun ensureNetworkConfigLoaded(context: android.content.Context) {
+      if (networkConfigInitialized) return
+      synchronized(this) {
+        if (networkConfigInitialized) return
+        runCatching {
+          val appCtx = context.applicationContext
+          com.example.data.LogoCacheManager.initialize(appCtx)
+          val prefs = appCtx.getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE)
+          val proxyMode = NetworkProxyMode.fromKey(prefs.getString(AppConstants.KEY_NETWORK_PROXY_MODE, null))
+          val frPriority =
+            com.example.network.FranceTntSourcePriority.fromKey(
+              prefs.getString(AppConstants.KEY_FRANCE_TNT_SOURCE_PRIORITY, null)
+            )
+          val rememberFrLinks =
+            prefs.getBoolean(AppConstants.KEY_REMEMBER_FRANCE_WORKING_URLS, true)
+          val frOverrides =
+            buildMap {
+              val raw = prefs.getString(AppConstants.KEY_FRANCE_CHANNEL_SOURCE_OVERRIDES_JSON, null)
+              if (!raw.isNullOrBlank()) {
+                runCatching {
+                  val obj = org.json.JSONObject(raw)
+                  obj.keys().forEach { key ->
+                    val mode = com.example.network.ChannelSourceOverride.fromKey(obj.optString(key, "off"))
+                    if (mode != com.example.network.ChannelSourceOverride.OFF) {
+                      put(key, mode)
+                    }
+                  }
+                }
+              }
+            }
+          NetworkRuntimeConfig.update(
+            NetworkPreferences(
+              dohProvider = DohProvider.fromKey(prefs.getString(AppConstants.KEY_DOH_PROVIDER, null)),
+              hlsProxyUrl = prefs.getString(AppConstants.KEY_HLS_PROXY_URL, "").orEmpty(),
+              proxyFranceTntOnly = prefs.getBoolean(AppConstants.KEY_PROXY_FRANCE_ONLY, true),
+              networkProxyMode = proxyMode,
+              networkProxyHost = prefs.getString(AppConstants.KEY_NETWORK_PROXY_HOST, "").orEmpty(),
+              networkProxyPort = prefs.getInt(AppConstants.KEY_NETWORK_PROXY_PORT, proxyMode.defaultPort),
+              franceTntSourcePriority = frPriority,
+              rememberWorkingFranceStreams = rememberFrLinks,
+              franceChannelSourceOverrides = frOverrides,
+            )
+          )
+        }
+        networkConfigInitialized = true
+      }
+    }
+
     fun sharedClient(context: android.content.Context): OkHttpClient {
+      ensureNetworkConfigLoaded(context)
       val app = context.applicationContext as? App
       return app?.sharedOkHttpClient ?: OkHttpClient.Builder()
+        .dispatcher(
+          Dispatcher().apply {
+            maxRequests = 12
+            maxRequestsPerHost = 4
+          }
+        )
+        .connectionPool(ConnectionPool(4, 2, TimeUnit.MINUTES))
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(18, TimeUnit.SECONDS)
         .followRedirects(true)

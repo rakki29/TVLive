@@ -11,6 +11,8 @@ import com.example.model.MatchStatus
 import com.example.model.RemotePreferences
 import com.example.model.SportsLeague
 import com.example.model.SportsMatch
+import com.example.model.VideoQualityCap
+import com.example.model.VideoQualityOption
 import com.example.player.MubasherPlayerManager
 import com.example.player.VavooQualityVariant
 import java.io.ByteArrayInputStream
@@ -410,5 +412,97 @@ class SportsFlashScoreAndCanalEpgTest {
     } finally {
       tempDir.deleteRecursively()
     }
+  }
+
+  @Test
+  fun `VideoQualityCap nearestForHeight and pickTrackForMaxHeight lock 720p instead of Auto`() {
+    assertEquals(VideoQualityCap.AUTO, VideoQualityCap.nearestForHeight(0))
+    assertEquals(VideoQualityCap.CAP_360P, VideoQualityCap.nearestForHeight(360))
+    assertEquals(VideoQualityCap.CAP_480P, VideoQualityCap.nearestForHeight(480))
+    assertEquals(VideoQualityCap.CAP_720P, VideoQualityCap.nearestForHeight(720))
+    assertEquals(VideoQualityCap.CAP_720P, VideoQualityCap.nearestForHeight(724))
+    assertEquals(VideoQualityCap.CAP_1080P, VideoQualityCap.nearestForHeight(1080))
+
+    val alJazeeraLadder =
+      listOf(
+        VideoQualityOption(
+          id = "video_auto",
+          label = "Auto (Adaptive)",
+          height = Int.MAX_VALUE,
+          bitrate = Int.MAX_VALUE,
+          isSelected = true,
+          groupIndex = -1,
+          trackIndex = -1,
+          isAutoOption = true,
+        ),
+        VideoQualityOption(
+          id = "video_0_0",
+          label = "1080p • 4.5 Mbps",
+          height = 1080,
+          bitrate = 4_500_000,
+          isSelected = false,
+          groupIndex = 0,
+          trackIndex = 0,
+        ),
+        VideoQualityOption(
+          id = "video_0_1",
+          label = "720p • 2.5 Mbps",
+          height = 720,
+          bitrate = 2_500_000,
+          isSelected = false,
+          groupIndex = 0,
+          trackIndex = 1,
+        ),
+        VideoQualityOption(
+          id = "video_0_2",
+          label = "480p • 1.2 Mbps",
+          height = 480,
+          bitrate = 1_200_000,
+          isSelected = false,
+          groupIndex = 0,
+          trackIndex = 2,
+        ),
+      )
+
+    val picked720 = MubasherPlayerManager.pickTrackForMaxHeight(alJazeeraLadder, 720)
+    assertNotNull(picked720)
+    assertEquals("video_0_1", picked720?.id)
+    assertEquals(720, picked720?.height)
+  }
+
+  @Test
+  fun `ViewModel selectVideoQuality persists 720p and Auto across fresh repository restart`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = com.example.ui.MubasherViewModel(app)
+
+    val option720 =
+      VideoQualityOption(
+        id = "video_0_1",
+        label = "720p • 2.5 Mbps",
+        height = 720,
+        bitrate = 2_500_000,
+        isSelected = false,
+        groupIndex = 0,
+        trackIndex = 1,
+        isAutoOption = false,
+      )
+    vm.selectVideoQuality(option720)
+    assertEquals(720, vm.uiState.value.remotePreferences.defaultMaxVideoHeight)
+    assertEquals(720, PlaylistRepository(app).getRemotePreferences().defaultMaxVideoHeight)
+
+    val optionAuto =
+      VideoQualityOption(
+        id = "video_auto",
+        label = "Auto (Adaptive)",
+        height = Int.MAX_VALUE,
+        bitrate = Int.MAX_VALUE,
+        isSelected = false,
+        groupIndex = -1,
+        trackIndex = -1,
+        isAutoOption = true,
+      )
+    vm.selectVideoQuality(optionAuto)
+    assertEquals(0, vm.uiState.value.remotePreferences.defaultMaxVideoHeight)
+    assertEquals(0, PlaylistRepository(app).getRemotePreferences().defaultMaxVideoHeight)
   }
 }

@@ -36,7 +36,7 @@ object FrenchSportsEpgProvider {
   private const val CACHE_TTL_MILLIS = 90L * 60L * 1000L
   private const val MAX_HTML_BYTES = 600_000
   private const val MAX_SCRIPT_CHARS = 450_000
-  private const val MAX_CACHE_FILE_BYTES = 2L * 1024L * 1024L
+  private const val MAX_CACHE_FILE_BYTES = 900_000L
 
   private fun buildFastEpgClient(base: OkHttpClient): OkHttpClient =
     base.newBuilder()
@@ -581,14 +581,14 @@ object FrenchSportsEpgProvider {
       val root = JSONObject()
       map.forEach { (epgId, channelEpg) ->
         val arr = JSONArray()
-        channelEpg.upcoming.forEach { prog ->
+        channelEpg.upcoming.take(36).forEach { prog ->
           arr.put(
             JSONObject().apply {
-              put("t", prog.title)
-              put("d", prog.description)
+              put("t", prog.title.take(110))
+              if (prog.description.isNotBlank()) put("d", prog.description.take(120))
               put("s", prog.startMillis)
               put("e", prog.endMillis)
-              put("c", prog.category)
+              if (prog.category.isNotBlank()) put("c", prog.category.take(40))
             }
           )
         }

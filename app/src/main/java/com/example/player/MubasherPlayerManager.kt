@@ -170,11 +170,16 @@ class MubasherPlayerManager(
   private var activeTimeshiftTargetEpochMs: Long? = null
   private var activeTimeshiftSeekSystemMs: Long = 0L
   @Volatile private var globalMaxVideoHeight: Int = 0
+  private var lastAutoAppliedCapOverrideKey: String? = null
 
-  fun setDefaultMaxVideoHeight(maxHeight: Int) {
+  fun setDefaultMaxVideoHeight(
+    maxHeight: Int,
+    preserveExplicitOverride: Boolean = false,
+  ) {
     val cap = VideoQualityCap.fromMaxHeight(maxHeight)
     if (globalMaxVideoHeight == cap.maxHeight && exoPlayerInstance == null) return
     globalMaxVideoHeight = cap.maxHeight
+    lastAutoAppliedCapOverrideKey = null
     AppLogger.log(
       if (cap.maxHeight > 0) "Global max video quality set to ${cap.maxHeight}p"
       else "Global max video quality set to Auto (Unlimited)"
@@ -183,14 +188,30 @@ class MubasherPlayerManager(
       try {
         val builder = player.trackSelectionParameters.buildUpon()
         if (cap.maxHeight > 0) {
-          builder
-            .setMaxVideoSize(cap.maxWidth, cap.maxHeight)
-            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+          builder.setMaxVideoSize(Int.MAX_VALUE, cap.maxHeight)
+          if (!preserveExplicitOverride) {
+            val currentTracks = player.currentTracks
+            val candidates = collectSortedVideoTracks(currentTracks, hasVideoOverride = false)
+            val best = pickTrackForMaxHeight(candidates, cap.maxHeight)
+            val targetGroup = best?.let { currentTracks.groups.getOrNull(it.groupIndex) }
+            if (best != null && targetGroup != null) {
+              lastAutoAppliedCapOverrideKey =
+                "${tuneGeneration}_${cap.maxHeight}_${best.groupIndex}_${best.trackIndex}"
+              builder.setOverrideForType(
+                TrackSelectionOverride(targetGroup.mediaTrackGroup, listOf(best.trackIndex))
+              )
+            } else {
+              builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            }
+          }
         } else {
           builder.clearVideoSizeConstraints()
+          if (!preserveExplicitOverride) {
+            builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+          }
         }
         player.trackSelectionParameters = builder.build()
-        parseTracks(player.currentTracks)
+        parseTracks(player.currentTracks, explicitSelectedIdOverride = null)
         refreshTrackAndTelemetryInfo()
       } catch (t: Throwable) {
         AppLogger.logError("setDefaultMaxVideoHeight", t)
@@ -261,7 +282,7 @@ class MubasherPlayerManager(
               .setAllowAudioMixedSampleRateAdaptiveness(true)
               .setAllowAudioMixedChannelCountAdaptiveness(true)
           if (cap.maxHeight > 0) {
-            paramsBuilder.setMaxVideoSize(cap.maxWidth, cap.maxHeight)
+            paramsBuilder.setMaxVideoSize(Int.MAX_VALUE, cap.maxHeight)
           }
           parameters = paramsBuilder.build()
         }
@@ -546,6 +567,7 @@ class MubasherPlayerManager(
       vavooQualityJob?.cancel()
       reconnectJob?.cancel()
       tuneGeneration += 1L
+      lastAutoAppliedCapOverrideKey = null
       activeCustomHeaders = emptyMap()
       resolvedPrimaryHeaders = emptyMap()
       activeVavooVariants = emptyList()
@@ -556,6 +578,9 @@ class MubasherPlayerManager(
       pendingTimeshiftDeadlineMs = 0L
       activeTimeshiftTargetEpochMs = null
       activeTimeshiftSeekSystemMs = 0L
+      if (releaseInstance) {
+        runCatching { exoPlayerInstance?.clearVideoSurface() }
+      }
       stopPlaybackForSwitch()
       if (releaseInstance) {
         exoPlayerInstance?.removeListener(playerListener)
@@ -605,6 +630,18 @@ class MubasherPlayerManager(
       }
       _playbackProgress.value = PlaybackProgressState(isLocalRecording = false)
       tuneGeneration += 1L
+      lastAutoAppliedCapOverrideKey = null
+      exoPlayerInstance?.let { player ->
+        runCatching {
+          val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+          if (globalMaxVideoHeight > 0) {
+            builder.setMaxVideoSize(Int.MAX_VALUE, globalMaxVideoHeight)
+          } else {
+            builder.clearVideoSizeConstraints()
+          }
+          player.trackSelectionParameters = builder.build()
+        }
+      }
       val expectedGen = tuneGeneration
       currentChannel = channel
       com.example.network.NetworkRuntimeConfig.setActivePlaybackChannel(channel)
@@ -1128,17 +1165,25 @@ class MubasherPlayerManager(
     try {
       val builder = player.trackSelectionParameters.buildUpon()
       if (option.isAutoOption) {
-        builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        lastAutoAppliedCapOverrideKey = null
+        builder
+          .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+          .clearVideoSizeConstraints()
         AppLogger.log("Video quality set to Auto (Adaptive)")
       } else {
         val group = player.currentTracks.groups.getOrNull(option.groupIndex) ?: return
+        lastAutoAppliedCapOverrideKey =
+          "${tuneGeneration}_${globalMaxVideoHeight}_${option.groupIndex}_${option.trackIndex}"
         builder.setOverrideForType(
           TrackSelectionOverride(group.mediaTrackGroup, listOf(option.trackIndex))
         )
         AppLogger.log("Video quality set to: ${option.label}")
       }
       player.trackSelectionParameters = builder.build()
-      parseTracks(player.currentTracks)
+      parseTracks(
+        player.currentTracks,
+        explicitSelectedIdOverride = if (option.isAutoOption) "video_auto" else option.id,
+      )
       refreshTrackAndTelemetryInfo()
     } catch (t: Throwable) {
       AppLogger.logError("selectVideoQuality", t)
@@ -1318,50 +1363,100 @@ class MubasherPlayerManager(
     }
   }
 
-  private fun parseTracks(tracks: Tracks) {
+  private fun collectSortedVideoTracks(
+    tracks: Tracks,
+    hasVideoOverride: Boolean,
+  ): List<VideoQualityOption> {
     val videoList = mutableListOf<VideoQualityOption>()
+    tracks.groups.forEachIndexed { groupIdx, group ->
+      if (group.type == C.TRACK_TYPE_VIDEO) {
+        for (i in 0 until group.length) {
+          if (!group.isTrackSupported(i)) continue
+          val format = group.getTrackFormat(i)
+          val height = format.height.coerceAtLeast(0)
+          val bitrate = format.bitrate.coerceAtLeast(0)
+          val resPart =
+            if (height > 0) "${height}p"
+            else if (format.width > 0) "${format.width}w"
+            else "Stream #${videoList.size + 1}"
+          val ratePart =
+            when {
+              bitrate >= 1_000_000 -> String.format(Locale.US, "%.1f Mbps", bitrate / 1_000_000f)
+              bitrate > 0 -> "${bitrate / 1000} kbps"
+              else -> ""
+            }
+          val fpsPart = if (format.frameRate >= 45f) "${format.frameRate.toInt()}fps" else ""
+          val label = listOf(resPart, ratePart, fpsPart).filter { it.isNotBlank() }.joinToString(" • ")
+
+          videoList.add(
+            VideoQualityOption(
+              id = "video_${groupIdx}_$i",
+              label = label,
+              height = height,
+              bitrate = bitrate,
+              isSelected = hasVideoOverride && group.isTrackSelected(i),
+              groupIndex = groupIdx,
+              trackIndex = i,
+              isAutoOption = false,
+            )
+          )
+        }
+      }
+    }
+    return videoList.sortedWith(compareByDescending<VideoQualityOption> { it.height }.thenByDescending { it.bitrate })
+  }
+
+  private fun parseTracks(
+    tracks: Tracks,
+    explicitSelectedIdOverride: String? = null,
+  ) {
     val audioList = mutableListOf<MediaTrackOption>()
     val textList = mutableListOf<MediaTrackOption>()
     var anyTextSelected = false
 
     val hasVideoOverride =
-      exoPlayerInstance?.trackSelectionParameters?.overrides?.values?.any {
-        it.type == C.TRACK_TYPE_VIDEO
-      } == true
+      explicitSelectedIdOverride?.let { it != "video_auto" }
+        ?: (exoPlayerInstance?.trackSelectionParameters?.overrides?.values?.any {
+          it.type == C.TRACK_TYPE_VIDEO
+        } == true)
+
+    var sortedQualities = collectSortedVideoTracks(tracks, hasVideoOverride)
+
+    val player = exoPlayerInstance
+    if (player != null &&
+      explicitSelectedIdOverride == null &&
+      !hasVideoOverride &&
+      globalMaxVideoHeight > 0 &&
+      sortedQualities.size > 1
+    ) {
+      val bestCapped = pickTrackForMaxHeight(sortedQualities, globalMaxVideoHeight)
+      val targetGroup = bestCapped?.let { tracks.groups.getOrNull(it.groupIndex) }
+      if (bestCapped != null && targetGroup != null) {
+        val applyKey = "${tuneGeneration}_${globalMaxVideoHeight}_${bestCapped.groupIndex}_${bestCapped.trackIndex}"
+        if (lastAutoAppliedCapOverrideKey != applyKey) {
+          lastAutoAppliedCapOverrideKey = applyKey
+          runCatching {
+            player.trackSelectionParameters =
+              player.trackSelectionParameters
+                .buildUpon()
+                .setMaxVideoSize(Int.MAX_VALUE, globalMaxVideoHeight)
+                .setOverrideForType(
+                  TrackSelectionOverride(targetGroup.mediaTrackGroup, listOf(bestCapped.trackIndex))
+                )
+                .build()
+          }
+          sortedQualities = sortedQualities.map { it.copy(isSelected = it.id == bestCapped.id) }
+        }
+      }
+    } else if (explicitSelectedIdOverride != null && sortedQualities.isNotEmpty()) {
+      sortedQualities =
+        sortedQualities.map { opt ->
+          opt.copy(isSelected = opt.id == explicitSelectedIdOverride)
+        }
+    }
 
     tracks.groups.forEachIndexed { groupIdx, group ->
       when (group.type) {
-        C.TRACK_TYPE_VIDEO -> {
-          for (i in 0 until group.length) {
-            if (!group.isTrackSupported(i)) continue
-            val format = group.getTrackFormat(i)
-            val height = format.height.coerceAtLeast(0)
-            val bitrate = format.bitrate.coerceAtLeast(0)
-            val resPart = if (height > 0) "${height}p" else if (format.width > 0) "${format.width}w" else "Stream #${videoList.size + 1}"
-            val ratePart =
-              when {
-                bitrate >= 1_000_000 -> String.format(Locale.US, "%.1f Mbps", bitrate / 1_000_000f)
-                bitrate > 0 -> "${bitrate / 1000} kbps"
-                else -> ""
-              }
-            val fpsPart = if (format.frameRate >= 45f) "${format.frameRate.toInt()}fps" else ""
-            val label = listOf(resPart, ratePart, fpsPart).filter { it.isNotBlank() }.joinToString(" • ")
-
-            videoList.add(
-              VideoQualityOption(
-                id = "video_${groupIdx}_$i",
-                label = label,
-                height = height,
-                bitrate = bitrate,
-                isSelected = hasVideoOverride && group.isTrackSelected(i),
-                groupIndex = groupIdx,
-                trackIndex = i,
-                isAutoOption = false,
-              )
-            )
-          }
-        }
-
         C.TRACK_TYPE_AUDIO -> {
           for (i in 0 until group.length) {
             if (!group.isTrackSupported(i)) continue
@@ -1418,9 +1513,7 @@ class MubasherPlayerManager(
       }
     }
 
-    val sortedQualities =
-      videoList.sortedWith(compareByDescending<VideoQualityOption> { it.height }.thenByDescending { it.bitrate })
-
+    val anyVideoTrackSelected = sortedQualities.any { it.isSelected }
     val vavooQualityOptions =
       if (activeVavooVariants.size > 1) {
         activeVavooVariants.mapIndexed { idx, variant ->
@@ -1444,13 +1537,19 @@ class MubasherPlayerManager(
     _videoQualities.value =
       when {
         sortedQualities.size > 1 -> {
+          val autoSelected =
+            if (explicitSelectedIdOverride != null) {
+              explicitSelectedIdOverride == "video_auto"
+            } else {
+              !anyVideoTrackSelected && !hasVideoOverride && vavooQualityOptions.isEmpty()
+            }
           val autoOption =
             VideoQualityOption(
               id = "video_auto",
               label = "Auto (Adaptive)",
               height = Int.MAX_VALUE,
               bitrate = Int.MAX_VALUE,
-              isSelected = !hasVideoOverride && vavooQualityOptions.isEmpty(),
+              isSelected = autoSelected,
               groupIndex = -1,
               trackIndex = -1,
               isAutoOption = true,
@@ -1805,6 +1904,23 @@ class MubasherPlayerManager(
   }
 
   companion object {
+    fun pickTrackForMaxHeight(
+      options: List<VideoQualityOption>,
+      maxHeight: Int,
+    ): VideoQualityOption? {
+      val nonAuto = options.filter { !it.isAutoOption && it.groupIndex >= 0 }
+      if (nonAuto.isEmpty() || maxHeight <= 0) return null
+      val withinCap =
+        nonAuto
+          .filter { it.height in 1..maxHeight }
+          .maxWithOrNull(compareBy<VideoQualityOption> { it.height }.thenBy { it.bitrate })
+      if (withinCap != null) return withinCap
+      return nonAuto
+        .filter { it.height > 0 }
+        .minWithOrNull(compareBy<VideoQualityOption> { it.height }.thenBy { it.bitrate })
+        ?: nonAuto.lastOrNull()
+    }
+
     fun pickVavooVariantForMaxHeight(
       variants: List<VavooQualityVariant>,
       maxHeight: Int,

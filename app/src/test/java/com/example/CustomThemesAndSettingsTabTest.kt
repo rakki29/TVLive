@@ -206,14 +206,16 @@ class CustomThemesAndSettingsTabTest {
       assertTrue(s.sportsSerieA.isNotBlank())
       assertTrue(s.sportsEredivisie.isNotBlank())
       assertTrue(s.sportsBotolaPro.isNotBlank())
+      assertTrue(s.qualitySavedBadge.isNotBlank())
+      assertTrue(s.toastQualitySaved("720p").isNotBlank())
       assertTrue(s.updateRepoLinkedLabel(AppUpdateChecker.GITHUB_OWNER_REPO).isNotBlank())
     }
   }
 
   @Test
   fun `release version bump and GitHub update repo match rakki29 TVLive`() {
-    assertEquals(23, BuildConfig.VERSION_CODE)
-    assertEquals("2.9", BuildConfig.VERSION_NAME)
+    assertEquals(24, BuildConfig.VERSION_CODE)
+    assertEquals("2.9.1", BuildConfig.VERSION_NAME)
     assertEquals("rakki29/TVLive", AppUpdateChecker.GITHUB_OWNER_REPO)
   }
 }

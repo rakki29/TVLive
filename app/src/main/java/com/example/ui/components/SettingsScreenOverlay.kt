@@ -1815,12 +1815,62 @@ private fun PlayerSettingsSection(
 
   HorizontalDivider(color = BroadcastBorder)
 
-  Text(
-    text = strings.playerMaxQualityTitle,
-    style = MaterialTheme.typography.titleMedium,
-    color = BroadcastTextPrimary,
-    fontWeight = FontWeight.Bold,
-  )
+  var savedFlash by remember { mutableStateOf(false) }
+  LaunchedEffect(activeCap) {
+    if (savedFlash) {
+      kotlinx.coroutines.delay(3_000L)
+      savedFlash = false
+    }
+  }
+  val activeCapLabel =
+    when (activeCap) {
+      VideoQualityCap.AUTO -> strings.qualityCapAutoLabel
+      VideoQualityCap.CAP_1080P -> strings.qualityCap1080Label
+      VideoQualityCap.CAP_720P -> strings.qualityCap720Label
+      VideoQualityCap.CAP_480P -> strings.qualityCap480Label
+      VideoQualityCap.CAP_360P -> strings.qualityCap360Label
+    }
+
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = strings.playerMaxQualityTitle,
+      style = MaterialTheme.typography.titleMedium,
+      color = BroadcastTextPrimary,
+      fontWeight = FontWeight.Bold,
+      modifier = Modifier.weight(1f),
+    )
+    Surface(
+      shape = RoundedCornerShape(50),
+      color =
+        if (savedFlash) BroadcastEmerald.copy(alpha = 0.28f)
+        else BroadcastEmerald.copy(alpha = 0.16f),
+      border = BorderStroke(1.dp, BroadcastEmerald.copy(alpha = 0.7f)),
+      modifier = Modifier.testTag("max_quality_saved_badge"),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Check,
+          contentDescription = strings.qualitySavedBadge,
+          tint = BroadcastEmerald,
+          modifier = Modifier.size(14.dp),
+        )
+        Text(
+          text = "${strings.qualitySavedBadge}: $activeCapLabel",
+          style = MaterialTheme.typography.labelSmall,
+          color = BroadcastEmerald,
+          fontWeight = FontWeight.Bold,
+        )
+      }
+    }
+  }
   Text(
     text = strings.playerMaxQualityDesc,
     style = MaterialTheme.typography.labelSmall,
@@ -1842,7 +1892,10 @@ private fun PlayerSettingsSection(
           VideoQualityCap.CAP_360P -> strings.qualityCap360Label
         }
       Surface(
-        onClick = { onUpdateMaxVideoQuality(cap) },
+        onClick = {
+          savedFlash = true
+          onUpdateMaxVideoQuality(cap)
+        },
         shape = RoundedCornerShape(12.dp),
         color =
           when {
@@ -1861,13 +1914,26 @@ private fun PlayerSettingsSection(
             .onFocusChanged { isFocused = it.isFocused }
             .testTag("max_quality_${cap.maxHeight}p"),
       ) {
-        Text(
-          text = label,
-          style = MaterialTheme.typography.labelMedium,
-          color = Color.White,
-          fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Medium,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        ) {
+          if (isSelected) {
+            Icon(
+              imageVector = Icons.Rounded.CheckCircle,
+              contentDescription = strings.qualitySavedBadge,
+              tint = BroadcastEmerald,
+              modifier = Modifier.size(16.dp),
+            )
+          }
+          Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+            fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Medium,
+          )
+        }
       }
     }
   }

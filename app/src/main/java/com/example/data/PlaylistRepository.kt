@@ -146,7 +146,7 @@ class PlaylistRepository(private val context: Context) {
         .putBoolean(AppConstants.KEY_UI_FOCUS_SOUND_ENABLED, remotePrefs.uiFocusSoundEnabled)
         .putBoolean(AppConstants.KEY_SHOW_PLAYER_TOP_ICONS, remotePrefs.showPlayerTopIcons)
         .putInt(AppConstants.KEY_DEFAULT_MAX_VIDEO_HEIGHT, cleanMaxHeight)
-        .apply()
+        .commit()
     } catch (t: Throwable) {
       AppLogger.logError("saveRemotePreferences", t)
     }
@@ -560,12 +560,22 @@ class PlaylistRepository(private val context: Context) {
     try {
       val storedVersion = prefs.getInt(AppConstants.KEY_LAST_APP_VERSION_CODE, 0)
       if (storedVersion >= BuildConfig.VERSION_CODE) return
-      prefs
-        .edit()
-        .putInt(AppConstants.KEY_LAST_APP_VERSION_CODE, BuildConfig.VERSION_CODE)
-        .remove(AppConstants.KEY_SNRT_LAST_SYNC_MS)
-        .remove(AppConstants.KEY_REMEMBERED_FRANCE_URLS_JSON)
-        .apply()
+      val editor =
+        prefs
+          .edit()
+          .putInt(AppConstants.KEY_LAST_APP_VERSION_CODE, BuildConfig.VERSION_CODE)
+          .remove(AppConstants.KEY_SNRT_LAST_SYNC_MS)
+          .remove(AppConstants.KEY_REMEMBERED_FRANCE_URLS_JSON)
+      // Remove any legacy raw playlist strings from SharedPreferences so XML never stalls startup
+      prefs.all.keys
+        .filter { it.startsWith(AppConstants.KEY_CACHED_PLAYLIST_RAW) }
+        .forEach { legacyKey -> editor.remove(legacyKey) }
+      editor.apply()
+      // Purge oversized pre-2.9.1 EPG caches that could cause OOM on low-RAM boxes
+      if (storedVersion < 24) {
+        runCatching { compactEpgCacheFile().takeIf { it.exists() }?.delete() }
+        runCatching { File(context.cacheDir, "cached_french_sports_epg_v1.json").takeIf { it.exists() }?.delete() }
+      }
       AppLogger.log("Upgraded app data schema from versionCode=$storedVersion to ${BuildConfig.VERSION_CODE}")
     } catch (t: Throwable) {
       AppLogger.logError("migrateOnAppUpgradeIfNeeded", t)
@@ -659,6 +669,7 @@ class PlaylistRepository(private val context: Context) {
     }
     try {
       prefs.edit().remove("${AppConstants.KEY_CACHED_PLAYLIST_RAW}$playlistId").apply()
+      cachedPlaylistFile(playlistId).takeIf { it.exists() }?.delete()
     } catch (_: Throwable) {
     }
   }
@@ -677,6 +688,7 @@ class PlaylistRepository(private val context: Context) {
     }
     try {
       prefs.edit().remove("${AppConstants.KEY_CACHED_PLAYLIST_RAW}$activeId").apply()
+      cachedPlaylistFile(activeId).takeIf { it.exists() }?.delete()
     } catch (_: Throwable) {
     }
   }
@@ -693,6 +705,7 @@ class PlaylistRepository(private val context: Context) {
         .remove(AppConstants.KEY_SNRT_LAST_SYNC_MS)
         .remove("${AppConstants.KEY_CACHED_PLAYLIST_RAW}${AppConstants.DEFAULT_PLAYLIST_ID}")
         .apply()
+      cachedPlaylistFile(AppConstants.DEFAULT_PLAYLIST_ID).takeIf { it.exists() }?.delete()
       com.example.player.FranceTntStreamResolver.clearRememberedUrls()
       AppLogger.log("Reset playlist & channel links to built-in default Gist.")
     } catch (t: Throwable) {
@@ -1014,7 +1027,9 @@ class PlaylistRepository(private val context: Context) {
       val themeMode = getThemeMode()
       val receiverThemeStyle = getReceiverThemeStyle()
       val customThemeStyles = getCustomThemeStyles()
+      LogoCacheManager.initialize(context)
       NetworkRuntimeConfig.update(networkPrefs)
+      com.example.App.markNetworkConfigLoaded()
       com.example.player.FranceTntStreamResolver.onRememberedUrlsChanged = { updatedMap ->
         saveRememberedFranceUrls(updatedMap)
       }
@@ -1042,11 +1057,28 @@ class PlaylistRepository(private val context: Context) {
       )
     }
 
+  private fun cachedPlaylistFile(playlistId: String): File {
+    val safeId = playlistId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "default" }
+    return File(context.cacheDir, "cached_playlist_$safeId.dat")
+  }
+
   suspend fun loadCachedOrBundledPlaylist(playlistId: String = getActivePlaylistId()): PlaylistData =
     withContext(Dispatchers.IO) {
       val isDefault = playlistId == AppConstants.DEFAULT_PLAYLIST_ID
       try {
-        val cachedRaw = prefs.getString("${AppConstants.KEY_CACHED_PLAYLIST_RAW}$playlistId", null)
+        val cacheFile = cachedPlaylistFile(playlistId)
+        val cachedRaw =
+          if (cacheFile.exists() && cacheFile.length() in 1L..2_000_000L) {
+            cacheFile.readText(Charsets.UTF_8)
+          } else {
+            val legacyPrefKey = "${AppConstants.KEY_CACHED_PLAYLIST_RAW}$playlistId"
+            prefs.getString(legacyPrefKey, null)?.also { legacyBody ->
+              runCatching {
+                cacheFile.writeText(legacyBody, Charsets.UTF_8)
+                prefs.edit().remove(legacyPrefKey).apply()
+              }
+            }
+          }
         if (!cachedRaw.isNullOrBlank()) {
           val parsed = parsePlaylistContent(cachedRaw)
           if (parsed.channels.isNotEmpty()) {
@@ -1118,10 +1150,15 @@ class PlaylistRepository(private val context: Context) {
               parsed
             }
 
-          prefs
-            .edit()
-            .putString("${AppConstants.KEY_CACHED_PLAYLIST_RAW}${source.id}", body)
-            .apply()
+          runCatching {
+            if (body.length <= 2_000_000) {
+              cachedPlaylistFile(source.id).writeText(body, Charsets.UTF_8)
+            }
+            val legacyKey = "${AppConstants.KEY_CACHED_PLAYLIST_RAW}${source.id}"
+            if (prefs.contains(legacyKey)) {
+              prefs.edit().remove(legacyKey).apply()
+            }
+          }
 
           AppLogger.log("Synced '${source.name}' (${normalized.channels.size} channels)")
           Result.success(applyChannelOverrides(normalized))
@@ -1150,7 +1187,7 @@ class PlaylistRepository(private val context: Context) {
   private fun readCompactEpgCache(nowMillis: Long = System.currentTimeMillis()): Map<String, ChannelEpg> {
     val file = compactEpgCacheFile()
     if (!file.exists() || file.length() == 0L) return emptyMap()
-    if (file.length() > 4L * 1024L * 1024L) {
+    if (file.length() > 1_200_000L) {
       runCatching { file.delete() }
       return emptyMap()
     }
@@ -1189,7 +1226,7 @@ class PlaylistRepository(private val context: Context) {
             ChannelEpg(
               current = list.firstOrNull { nowMillis in it.startMillis until it.endMillis },
               next = list.firstOrNull { it.startMillis > nowMillis },
-              upcoming = list.take(72),
+              upcoming = list.take(24),
             )
         }
       }
@@ -1215,24 +1252,26 @@ class PlaylistRepository(private val context: Context) {
       val channelsObj = JSONObject()
       val aliasesObj = JSONObject()
       val canonicalByIdentity = java.util.IdentityHashMap<ChannelEpg, String>()
+      var writtenChannels = 0
 
       map.forEach { (key, epg) ->
-        if (!key.startsWith("name:") && !channelsObj.has(key)) {
+        if (!key.startsWith("name:") && !channelsObj.has(key) && writtenChannels < 96) {
           val arr = JSONArray()
-          epg.upcoming.take(48).forEach { prog ->
+          epg.upcoming.take(24).forEach { prog ->
             arr.put(
               JSONObject().apply {
-                put("t", prog.title.take(120))
-                if (prog.description.isNotBlank()) put("d", prog.description.take(180))
+                put("t", prog.title.take(100))
+                if (prog.description.isNotBlank()) put("d", prog.description.take(100))
                 put("s", prog.startMillis)
                 put("e", prog.endMillis)
-                if (prog.category.isNotBlank()) put("c", prog.category.take(48))
+                if (prog.category.isNotBlank()) put("c", prog.category.take(36))
               }
             )
           }
           if (arr.length() > 0) {
             channelsObj.put(key, arr)
             canonicalByIdentity.putIfAbsent(epg, key)
+            writtenChannels += 1
           }
         }
       }
@@ -1250,7 +1289,10 @@ class PlaylistRepository(private val context: Context) {
           put("channels", channelsObj)
           put("aliases", aliasesObj)
         }
-      compactEpgCacheFile().writeText(root.toString(), Charsets.UTF_8)
+      val serialized = root.toString()
+      if (serialized.length <= 1_200_000) {
+        compactEpgCacheFile().writeText(serialized, Charsets.UTF_8)
+      }
     } catch (t: Throwable) {
       AppLogger.logError("writeCompactEpgCache", t)
     }
@@ -1296,7 +1338,7 @@ class PlaylistRepository(private val context: Context) {
     rawStream: InputStream,
     sourceUrl: String,
   ): Map<String, ChannelEpg> {
-    val boundedCompressed = BoundedInputStream(rawStream, 14L * 1024L * 1024L)
+    val boundedCompressed = BoundedInputStream(rawStream, 8L * 1024L * 1024L)
     val buffered = BufferedInputStream(boundedCompressed, 32 * 1024)
     buffered.mark(4)
     val b0 = buffered.read()
@@ -1312,11 +1354,17 @@ class PlaylistRepository(private val context: Context) {
 
   suspend fun loadCachedEpg(language: AppLanguage = getLanguage()): Map<String, ChannelEpg> =
     withContext(Dispatchers.IO) {
-      purgeLegacyXmlCaches()
-      val moroccanMap = MoroccanEpgProvider.loadCachedMoroccanEpg(context.cacheDir, language)
-      val frenchSportsMap = FrenchSportsEpgProvider.loadCachedFrenchSportsEpg(context.cacheDir)
-      val compactXmlMap = readCompactEpgCache()
-      mergeChannelEpgMaps(listOf(compactXmlMap, frenchSportsMap, moroccanMap))
+      try {
+        purgeLegacyXmlCaches()
+        val moroccanMap = MoroccanEpgProvider.loadCachedMoroccanEpg(context.cacheDir, language)
+        val frenchSportsMap = FrenchSportsEpgProvider.loadCachedFrenchSportsEpg(context.cacheDir)
+        val compactXmlMap = readCompactEpgCache()
+        mergeChannelEpgMaps(listOf(compactXmlMap, frenchSportsMap, moroccanMap))
+      } catch (t: Throwable) {
+        AppLogger.logError("loadCachedEpg", t)
+        runCatching { compactEpgCacheFile().delete() }
+        emptyMap()
+      }
     }
 
   suspend fun fetchEpg(
@@ -1755,8 +1803,12 @@ class PlaylistRepository(private val context: Context) {
                 currentStop >= minKeepMillis &&
                 currentStart <= maxKeepMillis
               ) {
-                val list = programsByChannel.getOrPut(currentChannelId) { mutableListOf() }
-                if (list.size < 72) {
+                val existingList = programsByChannel[currentChannelId]
+                val list =
+                  if (existingList != null) existingList
+                  else if (programsByChannel.size < 350) mutableListOf<EpgProgram>().also { programsByChannel[currentChannelId] = it }
+                  else null
+                if (list != null && list.size < 28) {
                   list.add(
                     EpgProgram(
                       channelId = currentChannelId,
@@ -1787,7 +1839,7 @@ class PlaylistRepository(private val context: Context) {
         val sorted = list.sortedBy { it.startMillis }
         val current = sorted.firstOrNull { nowMillis in it.startMillis..it.endMillis }
         val next = sorted.firstOrNull { it.startMillis > nowMillis }
-        val upcoming = sorted.filter { it.endMillis >= minKeepMillis }.take(72)
+        val upcoming = sorted.filter { it.endMillis >= minKeepMillis }.take(28)
         ChannelEpg(current = current, next = next, upcoming = upcoming)
       }.toMutableMap()
 

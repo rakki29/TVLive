@@ -240,7 +240,7 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
   private val appContext = application.applicationContext
   private val repository = PlaylistRepository(appContext)
   private val recordingRepository = RecordingRepository(appContext)
-  private val dvrRecorder = HlsDvrRecorder(App.sharedClient(appContext))
+  private val dvrRecorder by lazy { HlsDvrRecorder(App.sharedClient(appContext)) }
   private val generatedEpgCache = mutableMapOf<String, ChannelEpg>()
   private val triggeredDailyKeys = mutableSetOf<String>()
   private var pendingApkFilePath: String? = null
@@ -299,10 +299,8 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
         dvrReceiverRegistered = true
       }
       observePlayerState()
-      observeRecorderState()
       observeLogoCacheState()
       initializeOfflineFirstAndStart()
-      startDvrScheduler()
       startEpgClockTicker()
     } catch (t: Throwable) {
       AppLogger.logError("MubasherViewModel.init", t)
@@ -716,11 +714,16 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
           scheduleBottomBarAutoHide()
         }
 
-        // Stagger network/background jobs so the initial channel buffers without contention on TV boxes
-        delay(2_200L)
+        // Stagger network/background jobs so Frame 0 and the initial channel run smoothly on low-RAM TV boxes
+        viewModelScope.launch {
+          observeRecorderState()
+          startDvrScheduler()
+        }
+
+        delay(2_800L)
         refreshPlaylist(silent = true)
 
-        delay(2_300L)
+        delay(2_500L)
         viewModelScope.launch(Dispatchers.IO) {
           prewarmMoroccanAndQuickChannels()
         }
@@ -737,7 +740,7 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
           }
         }
 
-        delay(2_000L)
+        delay(2_200L)
         checkForUpdates(silent = true)
       } catch (t: Throwable) {
         AppLogger.logError("initializeOfflineFirstAndStart", t)
@@ -960,69 +963,71 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
           ch.id == "fr_cnews"
       }
     coroutineScope {
-      moroccanAndQuickChannels.map { ch ->
-        async(Dispatchers.IO) {
-          runCatching {
-            when {
-              SnrtStreamResolver.isSnrtOrEasyBroadcast(ch) -> {
-                val resolved = SnrtStreamResolver.resolveStream(ch, client, forceRefresh = false)
-                val targetUrl = resolved.primaryUrl.ifBlank { ch.streamUrl }
-                if (targetUrl.contains("playlist_dvr", ignoreCase = true) ||
-                  targetUrl.contains("easybroadcast.io", ignoreCase = true)
-                ) {
-                  val windowMs = SnrtStreamResolver.probeDvrWindowMs(targetUrl, client)
-                  if (SnrtStreamResolver.isRealTimeshiftWindow(windowMs)) {
-                    _uiState.update { st ->
-                      st.copy(channelTimeshiftWindowsMs = st.channelTimeshiftWindowsMs + (ch.id to windowMs))
-                    }
-                  }
-                }
-              }
-              MoroccanPartnerResolver.needsDynamicResolution(ch) -> {
-                val resolved = MoroccanPartnerResolver.resolveStream(ch, client, forceRefresh = false)
-                val targetUrl = resolved.primaryUrl.ifBlank { ch.streamUrl }
-                val partnerKey = MoroccanPartnerResolver.canonicalKeyFor(ch).orEmpty()
-                if (partnerKey == MoroccanPartnerResolver.KEY_2M ||
-                  targetUrl.contains("playlist_dvr", ignoreCase = true)
-                ) {
-                  val (referer, origin) = MoroccanPartnerResolver.refererOriginForUrl(targetUrl, partnerKey)
-                  val windowMs =
-                    SnrtStreamResolver.probeDvrWindowMs(
-                      streamUrl = targetUrl,
-                      client = client,
-                      referer = referer,
-                      origin = origin,
-                    )
-                  if (SnrtStreamResolver.isRealTimeshiftWindow(windowMs)) {
-                    _uiState.update { st ->
-                      st.copy(channelTimeshiftWindowsMs = st.channelTimeshiftWindowsMs + (ch.id to windowMs))
-                    }
-                  }
-                }
-              }
-              FranceTntStreamResolver.needsDynamicResolution(ch) -> {
-                val resolved = FranceTntStreamResolver.resolveStream(ch, client, forceRefresh = false)
-                val frKey = FranceTntStreamResolver.canonicalKeyFor(ch)
-                if (frKey == FranceTntStreamResolver.KEY_FRANCE24_FR) {
+      moroccanAndQuickChannels.chunked(2).forEach { batch ->
+        batch.map { ch ->
+          async(Dispatchers.IO) {
+            runCatching {
+              when {
+                SnrtStreamResolver.isSnrtOrEasyBroadcast(ch) -> {
+                  val resolved = SnrtStreamResolver.resolveStream(ch, client, forceRefresh = false)
                   val targetUrl = resolved.primaryUrl.ifBlank { ch.streamUrl }
-                  val windowMs =
-                    SnrtStreamResolver.probeDvrWindowMs(
-                      streamUrl = targetUrl,
-                      client = client,
-                      referer = "https://www.france24.com/",
-                      origin = "https://www.france24.com",
-                    )
-                  if (SnrtStreamResolver.isRealTimeshiftWindow(windowMs)) {
-                    _uiState.update { st ->
-                      st.copy(channelTimeshiftWindowsMs = st.channelTimeshiftWindowsMs + (ch.id to windowMs))
+                  if (targetUrl.contains("playlist_dvr", ignoreCase = true) ||
+                    targetUrl.contains("easybroadcast.io", ignoreCase = true)
+                  ) {
+                    val windowMs = SnrtStreamResolver.probeDvrWindowMs(targetUrl, client)
+                    if (SnrtStreamResolver.isRealTimeshiftWindow(windowMs)) {
+                      _uiState.update { st ->
+                        st.copy(channelTimeshiftWindowsMs = st.channelTimeshiftWindowsMs + (ch.id to windowMs))
+                      }
+                    }
+                  }
+                }
+                MoroccanPartnerResolver.needsDynamicResolution(ch) -> {
+                  val resolved = MoroccanPartnerResolver.resolveStream(ch, client, forceRefresh = false)
+                  val targetUrl = resolved.primaryUrl.ifBlank { ch.streamUrl }
+                  val partnerKey = MoroccanPartnerResolver.canonicalKeyFor(ch).orEmpty()
+                  if (partnerKey == MoroccanPartnerResolver.KEY_2M ||
+                    targetUrl.contains("playlist_dvr", ignoreCase = true)
+                  ) {
+                    val (referer, origin) = MoroccanPartnerResolver.refererOriginForUrl(targetUrl, partnerKey)
+                    val windowMs =
+                      SnrtStreamResolver.probeDvrWindowMs(
+                        streamUrl = targetUrl,
+                        client = client,
+                        referer = referer,
+                        origin = origin,
+                      )
+                    if (SnrtStreamResolver.isRealTimeshiftWindow(windowMs)) {
+                      _uiState.update { st ->
+                        st.copy(channelTimeshiftWindowsMs = st.channelTimeshiftWindowsMs + (ch.id to windowMs))
+                      }
+                    }
+                  }
+                }
+                FranceTntStreamResolver.needsDynamicResolution(ch) -> {
+                  val resolved = FranceTntStreamResolver.resolveStream(ch, client, forceRefresh = false)
+                  val frKey = FranceTntStreamResolver.canonicalKeyFor(ch)
+                  if (frKey == FranceTntStreamResolver.KEY_FRANCE24_FR) {
+                    val targetUrl = resolved.primaryUrl.ifBlank { ch.streamUrl }
+                    val windowMs =
+                      SnrtStreamResolver.probeDvrWindowMs(
+                        streamUrl = targetUrl,
+                        client = client,
+                        referer = "https://www.france24.com/",
+                        origin = "https://www.france24.com",
+                      )
+                    if (SnrtStreamResolver.isRealTimeshiftWindow(windowMs)) {
+                      _uiState.update { st ->
+                        st.copy(channelTimeshiftWindowsMs = st.channelTimeshiftWindowsMs + (ch.id to windowMs))
+                      }
                     }
                   }
                 }
               }
             }
           }
-        }
-      }.awaitAll()
+        }.awaitAll()
+      }
     }
   }
 
@@ -1111,11 +1116,25 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
     _uiState.update { it.copy(remotePreferences = updated) }
   }
 
+  private fun qualityCapDisplayLabel(cap: VideoQualityCap, lang: AppLanguage): String {
+    val strings = AppStringsProvider.forLanguage(lang)
+    return when (cap) {
+      VideoQualityCap.AUTO -> strings.qualityCapAutoLabel
+      VideoQualityCap.CAP_1080P -> strings.qualityCap1080Label
+      VideoQualityCap.CAP_720P -> strings.qualityCap720Label
+      VideoQualityCap.CAP_480P -> strings.qualityCap480Label
+      VideoQualityCap.CAP_360P -> strings.qualityCap360Label
+    }
+  }
+
   fun updateMaxVideoQuality(cap: VideoQualityCap) {
+    val lang = _uiState.value.language
+    val strings = AppStringsProvider.forLanguage(lang)
     val updated = _uiState.value.remotePreferences.copy(defaultMaxVideoHeight = cap.maxHeight)
     repository.saveRemotePreferences(updated)
-    playerManager.setDefaultMaxVideoHeight(cap.maxHeight)
+    playerManager.setDefaultMaxVideoHeight(cap.maxHeight, preserveExplicitOverride = false)
     _uiState.update { it.copy(remotePreferences = updated) }
+    showSafeToast(strings.toastQualitySaved(qualityCapDisplayLabel(cap, lang)))
   }
 
   fun updateUiFocusSound(enabled: Boolean) {
@@ -2751,7 +2770,24 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun selectVideoQuality(option: VideoQualityOption) {
+    val lang = _uiState.value.language
+    val strings = AppStringsProvider.forLanguage(lang)
+    val targetCap =
+      if (option.isAutoOption) VideoQualityCap.AUTO
+      else VideoQualityCap.nearestForHeight(option.height)
+    val updatedPrefs = _uiState.value.remotePreferences.copy(defaultMaxVideoHeight = targetCap.maxHeight)
+    repository.saveRemotePreferences(updatedPrefs)
     playerManager.selectVideoQuality(option)
+    playerManager.setDefaultMaxVideoHeight(
+      maxHeight = targetCap.maxHeight,
+      preserveExplicitOverride = !option.isAutoOption,
+    )
+    _uiState.update { it.copy(remotePreferences = updatedPrefs) }
+    val savedLabel =
+      if (option.isAutoOption) strings.qualityAutoOption
+      else if (option.height > 0) "${option.height}p"
+      else option.label
+    showSafeToast(strings.toastQualitySaved(savedLabel))
     closeDialog()
   }
 

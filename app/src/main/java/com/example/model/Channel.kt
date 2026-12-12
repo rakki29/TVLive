@@ -102,6 +102,15 @@ enum class VideoQualityCap(val maxHeight: Int, val maxWidth: Int) {
   companion object {
     fun fromMaxHeight(height: Int): VideoQualityCap =
       entries.firstOrNull { it.maxHeight == height } ?: AUTO
+
+    fun nearestForHeight(height: Int): VideoQualityCap =
+      when {
+        height <= 0 -> AUTO
+        height <= 400 -> CAP_360P
+        height <= 576 -> CAP_480P
+        height <= 800 -> CAP_720P
+        else -> CAP_1080P
+      }
   }
 }
 

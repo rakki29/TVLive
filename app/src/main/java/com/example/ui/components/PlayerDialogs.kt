@@ -204,6 +204,7 @@ fun PlayerDialogsOverlay(
               )
             }
           } else {
+            val selectedIdx = videoQualities.indexOfFirst { it.isSelected }.takeIf { it >= 0 } ?: 0
             Column(
               verticalArrangement = Arrangement.spacedBy(8.dp),
               modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -214,7 +215,8 @@ fun PlayerDialogsOverlay(
                 OptionRow(
                   label = displayLabel,
                   isSelected = quality.isSelected,
-                  focusRequester = if (idx == 0) primaryFocusRequester else null,
+                  badgeText = if (quality.isSelected && !quality.isAutoOption) strings.qualitySavedBadge else null,
+                  focusRequester = if (idx == selectedIdx) primaryFocusRequester else null,
                   onClick = { onSelectQuality(quality) },
                 )
               }
@@ -1079,6 +1081,7 @@ private fun OptionRow(
   isSelected: Boolean,
   focusRequester: FocusRequester?,
   onClick: () -> Unit,
+  badgeText: String? = null,
 ) {
   val tokens = LocalAppThemeTokens.current
   val isRichTheme = tokens.isRichCustomTheme
@@ -1135,6 +1138,15 @@ private fun OptionRow(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
       )
+      if (!badgeText.isNullOrBlank()) {
+        Text(
+          text = badgeText,
+          style = MaterialTheme.typography.labelSmall,
+          color = if (isFocused) Color(0xFF090A0D) else BroadcastEmerald,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(horizontal = 8.dp),
+        )
+      }
       if (isSelected) {
         Icon(
           imageVector = Icons.Rounded.CheckCircle,

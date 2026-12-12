@@ -278,6 +278,8 @@ interface AppStrings {
   val qualityCap720Label: String
   val qualityCap480Label: String
   val qualityCap360Label: String
+  val qualitySavedBadge: String
+  val toastQualitySaved: (String) -> String
   val timeshiftDynamicBadge: (String) -> String
   val epgWatchTimeshiftButton: String
   val epgTimeshiftBadge: String
@@ -700,6 +702,8 @@ private object EnglishStrings : AppStrings {
   override val qualityCap720Label = "Max 720p (HD)"
   override val qualityCap480Label = "Max 480p (SD)"
   override val qualityCap360Label = "Max 360p (Low)"
+  override val qualitySavedBadge = "Saved"
+  override val toastQualitySaved: (String) -> String = { q -> "Saved quality: $q" }
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "$dur Timeshift" }
   override val epgWatchTimeshiftButton = "Play from Timeshift"
   override val epgTimeshiftBadge = "TIMESHIFT"
@@ -1114,6 +1118,8 @@ private object ArabicStrings : AppStrings {
   override val qualityCap720Label = "أقصى حد 720p"
   override val qualityCap480Label = "أقصى حد 480p"
   override val qualityCap360Label = "أقصى حد 360p"
+  override val qualitySavedBadge = "تم الحفظ"
+  override val toastQualitySaved: (String) -> String = { q -> "تم حفظ الجودة: $q" }
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "تايم شيفت $dur" }
   override val epgWatchTimeshiftButton = "تشغيل من التايم شيفت"
   override val epgTimeshiftBadge = "تايم شيفت"
@@ -1528,6 +1534,8 @@ private object FrenchStrings : AppStrings {
   override val qualityCap720Label = "Max 720p (HD)"
   override val qualityCap480Label = "Max 480p (SD)"
   override val qualityCap360Label = "Max 360p (Éco)"
+  override val qualitySavedBadge = "Enregistré"
+  override val toastQualitySaved: (String) -> String = { q -> "Qualité enregistrée : $q" }
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "Timeshift $dur" }
   override val epgWatchTimeshiftButton = "Lire en Timeshift"
   override val epgTimeshiftBadge = "TIMESHIFT"
