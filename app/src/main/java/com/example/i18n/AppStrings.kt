@@ -271,6 +271,13 @@ interface AppStrings {
   val playerDurationAlways: String
   val playerTopIconsTitle: String
   val playerTopIconsDesc: String
+  val playerMaxQualityTitle: String
+  val playerMaxQualityDesc: String
+  val qualityCapAutoLabel: String
+  val qualityCap1080Label: String
+  val qualityCap720Label: String
+  val qualityCap480Label: String
+  val qualityCap360Label: String
   val timeshiftDynamicBadge: (String) -> String
   val epgWatchTimeshiftButton: String
   val epgTimeshiftBadge: String
@@ -686,6 +693,13 @@ private object EnglishStrings : AppStrings {
   override val playerDurationAlways = "Always Visible"
   override val playerTopIconsTitle = "Show Top Screen Icons & Badges"
   override val playerTopIconsDesc = "Show or hide top-corner Live/REC badges, corner hotspot, and recording player header bar."
+  override val playerMaxQualityTitle = "Default Max Video Quality (All Channels)"
+  override val playerMaxQualityDesc = "Cap maximum stream resolution across every channel to save RAM and avoid buffering on TV boxes."
+  override val qualityCapAutoLabel = "Auto (Unlimited)"
+  override val qualityCap1080Label = "Max 1080p"
+  override val qualityCap720Label = "Max 720p (HD)"
+  override val qualityCap480Label = "Max 480p (SD)"
+  override val qualityCap360Label = "Max 360p (Low)"
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "$dur Timeshift" }
   override val epgWatchTimeshiftButton = "Play from Timeshift"
   override val epgTimeshiftBadge = "TIMESHIFT"
@@ -1093,6 +1107,13 @@ private object ArabicStrings : AppStrings {
   override val playerDurationAlways = "ظاهر دائماً"
   override val playerTopIconsTitle = "إظهار الأيقونات والشارات أعلى الشاشة"
   override val playerTopIconsDesc = "إظهار أو إخفاء شارة المباشر/التسجيل في الزاوية والشريط العلوي أثناء المشاهدة."
+  override val playerMaxQualityTitle = "الحد الأقصى الافتراضي للجودة (جميع القنوات)"
+  override val playerMaxQualityDesc = "يمنع تجاوز الدقة المختارة في كل القنوات لتخفيف الضغط على الرام والمعالج في أجهزة البوكس."
+  override val qualityCapAutoLabel = "تلقائي (بدون حد)"
+  override val qualityCap1080Label = "أقصى حد 1080p"
+  override val qualityCap720Label = "أقصى حد 720p"
+  override val qualityCap480Label = "أقصى حد 480p"
+  override val qualityCap360Label = "أقصى حد 360p"
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "تايم شيفت $dur" }
   override val epgWatchTimeshiftButton = "تشغيل من التايم شيفت"
   override val epgTimeshiftBadge = "تايم شيفت"
@@ -1500,6 +1521,13 @@ private object FrenchStrings : AppStrings {
   override val playerDurationAlways = "Toujours visible"
   override val playerTopIconsTitle = "Afficher les icônes en haut de l'écran"
   override val playerTopIconsDesc = "Afficher ou masquer les badges Direct/ENR et la barre supérieure du lecteur."
+  override val playerMaxQualityTitle = "Qualité vidéo maximale par défaut"
+  override val playerMaxQualityDesc = "Limite la résolution maximale sur toutes les chaînes pour économiser la RAM sur box TV."
+  override val qualityCapAutoLabel = "Auto (Illimitée)"
+  override val qualityCap1080Label = "Max 1080p"
+  override val qualityCap720Label = "Max 720p (HD)"
+  override val qualityCap480Label = "Max 480p (SD)"
+  override val qualityCap360Label = "Max 360p (Éco)"
   override val timeshiftDynamicBadge: (String) -> String = { dur -> "Timeshift $dur" }
   override val epgWatchTimeshiftButton = "Lire en Timeshift"
   override val epgTimeshiftBadge = "TIMESHIFT"

@@ -8,12 +8,18 @@ import com.example.data.MatchEpgResolver
 import com.example.data.PlaylistRepository
 import com.example.model.Channel
 import com.example.model.MatchStatus
+import com.example.model.RemotePreferences
 import com.example.model.SportsLeague
 import com.example.model.SportsMatch
+import com.example.player.MubasherPlayerManager
+import com.example.player.VavooQualityVariant
+import java.io.ByteArrayInputStream
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -319,5 +325,90 @@ class SportsFlashScoreAndCanalEpgTest {
         epgMap = emptyMap(),
       )
     assertEquals("Arryadia", badges["botola_derby"])
+  }
+
+  @Test
+  fun `RemotePreferences persists defaultMaxVideoHeight cleanly`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = PlaylistRepository(context)
+    repo.saveRemotePreferences(RemotePreferences(defaultMaxVideoHeight = 720))
+    assertEquals(720, repo.getRemotePreferences().defaultMaxVideoHeight)
+
+    repo.saveRemotePreferences(RemotePreferences(defaultMaxVideoHeight = 9999))
+    assertEquals(0, repo.getRemotePreferences().defaultMaxVideoHeight)
+
+    repo.saveRemotePreferences(RemotePreferences(defaultMaxVideoHeight = 0))
+    assertEquals(0, repo.getRemotePreferences().defaultMaxVideoHeight)
+  }
+
+  @Test
+  fun `pickVavooVariantForMaxHeight chooses best variant within cap or falls back to lowest`() {
+    val variants =
+      listOf(
+        VavooQualityVariant(id = "v1080", label = "1080p", height = 1080, bitrate = 6_000_000),
+        VavooQualityVariant(id = "v720", label = "720p", height = 720, bitrate = 3_200_000),
+        VavooQualityVariant(id = "v480", label = "480p", height = 480, bitrate = 1_500_000),
+      )
+
+    val picked720 = MubasherPlayerManager.pickVavooVariantForMaxHeight(variants, 720)
+    assertNotNull(picked720)
+    assertEquals("v720", picked720?.id)
+
+    val picked360Fallback = MubasherPlayerManager.pickVavooVariantForMaxHeight(variants, 360)
+    assertNotNull(picked360Fallback)
+    assertEquals("v480", picked360Fallback?.id)
+
+    assertNull(MubasherPlayerManager.pickVavooVariantForMaxHeight(variants, 0))
+  }
+
+  @Test
+  fun `streaming parseXmlTv keeps near-term programmes and drops far-future entries`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = PlaylistRepository(context)
+    val now = System.currentTimeMillis()
+    val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+
+    val nearStart = fmt.format(Date(now - 15L * 60_000L))
+    val nearStop = fmt.format(Date(now + 45L * 60_000L))
+    val farFutureStart = fmt.format(Date(now + 96L * 3_600_000L))
+    val farFutureStop = fmt.format(Date(now + 98L * 3_600_000L))
+
+    val xml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <tv>
+        <programme start="$nearStart" stop="$nearStop" channel="CanalPlus.fr">
+          <title>Ligue 1 Live</title>
+        </programme>
+        <programme start="$farFutureStart" stop="$farFutureStop" channel="CanalPlus.fr">
+          <title>Far Future Replay</title>
+        </programme>
+      </tv>
+      """.trimIndent()
+
+    val epgMap = repo.parseXmlTv(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), nowMillis = now)
+    val canalEpg = epgMap["CanalPlus.fr"]
+    assertNotNull(canalEpg)
+    assertEquals(1, canalEpg?.upcoming?.size)
+    assertEquals("Ligue 1 Live", canalEpg?.current?.title)
+  }
+
+  @Test
+  fun `corrupt JSON caches for FlashScore and FrenchSportsEpg recover cleanly and auto-delete`() {
+    val tempDir = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "corrupt_cache_test_${System.nanoTime()}")
+    tempDir.mkdirs()
+    try {
+      val corruptFlashScore = File(tempDir, "cached_flashscore_day_0_v1.json")
+      corruptFlashScore.writeText("{not valid json", Charsets.UTF_8)
+      assertNull(FlashScoreRepository.loadCachedDay(tempDir, dayOffset = 0))
+      assertFalse(corruptFlashScore.exists())
+
+      val corruptEpg = File(tempDir, "cached_french_sports_epg_v1.json")
+      corruptEpg.writeText("{{{corrupted", Charsets.UTF_8)
+      assertTrue(FrenchSportsEpgProvider.loadCachedFrenchSportsEpg(tempDir).isEmpty())
+      assertFalse(corruptEpg.exists())
+    } finally {
+      tempDir.deleteRecursively()
+    }
   }
 }

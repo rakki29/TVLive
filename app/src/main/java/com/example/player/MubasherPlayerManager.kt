@@ -36,6 +36,7 @@ import com.example.model.Channel
 import com.example.model.MediaTrackOption
 import com.example.model.RecordingItem
 import com.example.model.StreamTelemetry
+import com.example.model.VideoQualityCap
 import com.example.model.VideoQualityOption
 import com.example.util.AppLogger
 import kotlinx.coroutines.CoroutineScope
@@ -168,6 +169,51 @@ class MubasherPlayerManager(
   private var pendingTimeshiftDeadlineMs: Long = 0L
   private var activeTimeshiftTargetEpochMs: Long? = null
   private var activeTimeshiftSeekSystemMs: Long = 0L
+  @Volatile private var globalMaxVideoHeight: Int = 0
+
+  fun setDefaultMaxVideoHeight(maxHeight: Int) {
+    val cap = VideoQualityCap.fromMaxHeight(maxHeight)
+    if (globalMaxVideoHeight == cap.maxHeight && exoPlayerInstance == null) return
+    globalMaxVideoHeight = cap.maxHeight
+    AppLogger.log(
+      if (cap.maxHeight > 0) "Global max video quality set to ${cap.maxHeight}p"
+      else "Global max video quality set to Auto (Unlimited)"
+    )
+    exoPlayerInstance?.let { player ->
+      try {
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (cap.maxHeight > 0) {
+          builder
+            .setMaxVideoSize(cap.maxWidth, cap.maxHeight)
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        } else {
+          builder.clearVideoSizeConstraints()
+        }
+        player.trackSelectionParameters = builder.build()
+        parseTracks(player.currentTracks)
+        refreshTrackAndTelemetryInfo()
+      } catch (t: Throwable) {
+        AppLogger.logError("setDefaultMaxVideoHeight", t)
+      }
+    }
+    if (cap.maxHeight > 0 && currentResolvedFromVavoo && activeVavooVariants.size > 1) {
+      val preferred = pickVavooVariantForMaxHeight(activeVavooVariants, cap.maxHeight)
+      if (preferred != null && preferred.id != selectedVavooVariantId) {
+        selectVideoQuality(
+          VideoQualityOption(
+            id = "vavoo_variant:${preferred.id}",
+            label = preferred.label,
+            height = preferred.height,
+            bitrate = preferred.bitrate,
+            isSelected = false,
+            groupIndex = -1,
+            trackIndex = 0,
+            isAutoOption = false,
+          )
+        )
+      }
+    }
+  }
 
   fun currentResolvedStreamUrl(): String = currentAttemptedUrl.ifBlank { resolvedPrimaryUrl }
 
@@ -205,15 +251,19 @@ class MubasherPlayerManager(
           .setPrioritizeTimeOverSizeThresholds(true)
           .build()
 
+      val cap = VideoQualityCap.fromMaxHeight(globalMaxVideoHeight)
       val trackSelector =
         DefaultTrackSelector(appContext).apply {
-          parameters =
+          val paramsBuilder =
             buildUponParameters()
               .setViewportSizeToPhysicalDisplaySize(appContext, true)
               .setAllowAudioMixedMimeTypeAdaptiveness(true)
               .setAllowAudioMixedSampleRateAdaptiveness(true)
               .setAllowAudioMixedChannelCountAdaptiveness(true)
-              .build()
+          if (cap.maxHeight > 0) {
+            paramsBuilder.setMaxVideoSize(cap.maxWidth, cap.maxHeight)
+          }
+          parameters = paramsBuilder.build()
         }
 
       val audioAttributes =
@@ -490,7 +540,7 @@ class MubasherPlayerManager(
     _subtitleTracks.value = emptyList()
   }
 
-  fun stopForBackground() {
+  fun stopForBackground(releaseInstance: Boolean = false) {
     try {
       resolveJob?.cancel()
       vavooQualityJob?.cancel()
@@ -507,9 +557,17 @@ class MubasherPlayerManager(
       activeTimeshiftTargetEpochMs = null
       activeTimeshiftSeekSystemMs = 0L
       stopPlaybackForSwitch()
+      if (releaseInstance) {
+        exoPlayerInstance?.removeListener(playerListener)
+        exoPlayerInstance?.release()
+        exoPlayerInstance = null
+      }
       _status.value = PlaybackStatus.Idle
       _playbackProgress.value = PlaybackProgressState(isLocalRecording = isPlayingLocalRecording)
-      AppLogger.log("Playback stopped immediately for background/Home")
+      AppLogger.log(
+        if (releaseInstance) "ExoPlayer stopped and released for low-RAM Sports overlay"
+        else "Playback stopped immediately for background/Home"
+      )
     } catch (t: Throwable) {
       AppLogger.logError("stopForBackground", t)
     }
@@ -669,19 +727,44 @@ class MubasherPlayerManager(
                         FranceTntStreamResolver.isUrlAllowedByChannelOverride(channel, it)
                     }
                     .orEmpty()
+                var chosenPrimaryUrl = resolvedPrimaryUrl
+                var chosenHeaders = activeCustomHeaders
                 if (resolved.qualityVariants.isNotEmpty()) {
-                  setActiveVavooVariants(resolved.qualityVariants, resolvedPrimaryUrl)
+                  val capHeight = globalMaxVideoHeight
+                  val cappedVariant =
+                    if (capHeight > 0) pickVavooVariantForMaxHeight(resolved.qualityVariants, capHeight) else null
+                  if (cappedVariant != null) {
+                    val vavooResolved =
+                      if (cappedVariant.resolvedUrl.isNotBlank()) {
+                        ResolvedVavooStream(
+                          primaryUrl = cappedVariant.resolvedUrl,
+                          customHeaders = cappedVariant.customHeaders,
+                        )
+                      } else {
+                        withTimeoutOrNull(8_000L) {
+                          VavooStreamResolver.resolveQualityVariant(cappedVariant, okHttpClient)
+                        }
+                      }
+                    if (vavooResolved != null && vavooResolved.primaryUrl.isNotBlank()) {
+                      chosenPrimaryUrl = vavooResolved.primaryUrl
+                      chosenHeaders = vavooResolved.customHeaders
+                      resolvedPrimaryUrl = chosenPrimaryUrl
+                      resolvedPrimaryHeaders = chosenHeaders
+                      activeCustomHeaders = chosenHeaders
+                    }
+                  }
+                  setActiveVavooVariants(resolved.qualityVariants, chosenPrimaryUrl)
                 }
                 if (resolved.discoveredBaseUrl.isNotBlank() &&
                   resolved.discoveredBaseUrl != channel.streamUrl
                 ) {
                   onSnrtSourceDiscovered?.invoke(channel.id, resolved.discoveredBaseUrl)
                 }
-                if (VavooStreamResolver.isVavooUri(resolvedPrimaryUrl)) {
-                  playTargetOrResolveVavoo(resolvedPrimaryUrl, isBackupSwitch = false)
+                if (VavooStreamResolver.isVavooUri(chosenPrimaryUrl)) {
+                  playTargetOrResolveVavoo(chosenPrimaryUrl, isBackupSwitch = false)
                 } else {
-                  AppLogger.log("Tuning to #${channel.number} ${channel.nameEn} -> $resolvedPrimaryUrl")
-                  startStreamInternal(resolvedPrimaryUrl, isVavooStream = fromVavoo)
+                  AppLogger.log("Tuning to #${channel.number} ${channel.nameEn} -> $chosenPrimaryUrl")
+                  startStreamInternal(chosenPrimaryUrl, isVavooStream = fromVavoo)
                 }
               } else if (VavooStreamResolver.isVavooUri(targetUrl)) {
                 playTargetOrResolveVavoo(targetUrl, isBackupSwitch = false)
@@ -1144,16 +1227,43 @@ class MubasherPlayerManager(
             return@launch
           }
           if (resolved != null && resolved.primaryUrl.isNotBlank()) {
-            activeCustomHeaders = resolved.customHeaders
+            var chosenUrl = resolved.primaryUrl
+            var chosenHeaders = resolved.customHeaders
+            if (resolved.qualityVariants.isNotEmpty()) {
+              val cappedVariant =
+                if (globalMaxVideoHeight > 0) {
+                  pickVavooVariantForMaxHeight(resolved.qualityVariants, globalMaxVideoHeight)
+                } else {
+                  null
+                }
+              if (cappedVariant != null) {
+                val variantResolved =
+                  if (cappedVariant.resolvedUrl.isNotBlank()) {
+                    ResolvedVavooStream(
+                      primaryUrl = cappedVariant.resolvedUrl,
+                      customHeaders = cappedVariant.customHeaders,
+                    )
+                  } else {
+                    withTimeoutOrNull(8_000L) {
+                      VavooStreamResolver.resolveQualityVariant(cappedVariant, okHttpClient)
+                    }
+                  }
+                if (variantResolved != null && variantResolved.primaryUrl.isNotBlank()) {
+                  chosenUrl = variantResolved.primaryUrl
+                  chosenHeaders = variantResolved.customHeaders
+                }
+              }
+            }
+            activeCustomHeaders = chosenHeaders
             if (!isBackupSwitch) {
-              resolvedPrimaryHeaders = resolved.customHeaders
-              resolvedPrimaryUrl = resolved.primaryUrl
+              resolvedPrimaryHeaders = chosenHeaders
+              resolvedPrimaryUrl = chosenUrl
             }
             if (resolved.qualityVariants.isNotEmpty()) {
-              setActiveVavooVariants(resolved.qualityVariants, resolved.primaryUrl)
+              setActiveVavooVariants(resolved.qualityVariants, chosenUrl)
             }
-            AppLogger.log("Resolved Vavoo stream for ${ch?.nameEn ?: cleanTarget} -> ${resolved.primaryUrl}")
-            startStreamInternal(resolved.primaryUrl, isVavooStream = true)
+            AppLogger.log("Resolved Vavoo stream for ${ch?.nameEn ?: cleanTarget} -> $chosenUrl")
+            startStreamInternal(chosenUrl, isVavooStream = true)
           } else {
             AppLogger.log("Vavoo resolution returned empty for ${ch?.nameEn ?: cleanTarget}")
             scheduleReconnect("Vavoo stream unavailable")
@@ -1695,6 +1805,19 @@ class MubasherPlayerManager(
   }
 
   companion object {
+    fun pickVavooVariantForMaxHeight(
+      variants: List<VavooQualityVariant>,
+      maxHeight: Int,
+    ): VavooQualityVariant? {
+      if (variants.isEmpty() || maxHeight <= 0) return null
+      val withinCap =
+        variants.filter { it.height in 1..maxHeight }
+          .maxWithOrNull(compareBy<VavooQualityVariant> { it.height }.thenBy { it.bitrate })
+      if (withinCap != null) return withinCap
+      return variants.filter { it.height > 0 }
+        .minWithOrNull(compareBy<VavooQualityVariant> { it.height }.thenBy { it.bitrate })
+    }
+
     fun calculateTimeshiftSeekPositionMs(
       windowStartEpochMs: Long,
       durationMs: Long,

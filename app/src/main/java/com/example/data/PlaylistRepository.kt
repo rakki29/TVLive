@@ -26,6 +26,7 @@ import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.RemotePreferences
 import com.example.model.ThemeFontScale
 import com.example.model.ThemeGlassOpacity
+import com.example.model.VideoQualityCap
 import com.example.network.ChannelSourceOverride
 import com.example.network.DohProvider
 import com.example.network.NetworkPreferences
@@ -37,14 +38,19 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
+import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.io.StringReader
+import java.net.Proxy
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -116,6 +122,10 @@ class PlaylistRepository(private val context: Context) {
         osdTimeoutSeconds = if (rawTimeout <= 0) 0 else rawTimeout.coerceIn(3, 30),
         uiFocusSoundEnabled = prefs.getBoolean(AppConstants.KEY_UI_FOCUS_SOUND_ENABLED, true),
         showPlayerTopIcons = prefs.getBoolean(AppConstants.KEY_SHOW_PLAYER_TOP_ICONS, true),
+        defaultMaxVideoHeight =
+          VideoQualityCap.fromMaxHeight(
+            prefs.getInt(AppConstants.KEY_DEFAULT_MAX_VIDEO_HEIGHT, 0)
+          ).maxHeight,
       )
     } catch (t: Throwable) {
       AppLogger.logError("getRemotePreferences", t)
@@ -127,6 +137,7 @@ class PlaylistRepository(private val context: Context) {
       val cleanTimeout =
         if (remotePrefs.osdTimeoutSeconds <= 0) 0
         else remotePrefs.osdTimeoutSeconds.coerceIn(3, 30)
+      val cleanMaxHeight = VideoQualityCap.fromMaxHeight(remotePrefs.defaultMaxVideoHeight).maxHeight
       prefs
         .edit()
         .putString(AppConstants.KEY_DPAD_UPDOWN_MODE, remotePrefs.upDownAction.key)
@@ -134,6 +145,7 @@ class PlaylistRepository(private val context: Context) {
         .putInt(AppConstants.KEY_OSD_TIMEOUT_SECONDS, cleanTimeout)
         .putBoolean(AppConstants.KEY_UI_FOCUS_SOUND_ENABLED, remotePrefs.uiFocusSoundEnabled)
         .putBoolean(AppConstants.KEY_SHOW_PLAYER_TOP_ICONS, remotePrefs.showPlayerTopIcons)
+        .putInt(AppConstants.KEY_DEFAULT_MAX_VIDEO_HEIGHT, cleanMaxHeight)
         .apply()
     } catch (t: Throwable) {
       AppLogger.logError("saveRemotePreferences", t)
@@ -1120,30 +1132,149 @@ class PlaylistRepository(private val context: Context) {
       }
     }
 
-  private fun epgCacheFile(index: Int = 0): File =
-    if (index == 0) File(context.cacheDir, "cached_epg.xml")
-    else File(context.cacheDir, "cached_epg_src_$index.xml")
+  private fun compactEpgCacheFile(): File =
+    File(context.cacheDir, "cached_epg_compact_v1.json")
 
-  private fun readCachedEpgXml(index: Int = 0): String? =
-    try {
-      val file = epgCacheFile(index)
-      if (file.exists() && file.length() > 0L) {
-        file.readText(Charsets.UTF_8)
-      } else if (index == 0) {
-        prefs.getString(AppConstants.KEY_CACHED_EPG_XML, null)
-      } else {
-        null
+  private fun purgeLegacyXmlCaches() {
+    runCatching {
+      File(context.cacheDir, "cached_epg.xml").takeIf { it.exists() }?.delete()
+      for (i in 1..6) {
+        File(context.cacheDir, "cached_epg_src_$i.xml").takeIf { it.exists() }?.delete()
       }
+      if (prefs.contains(AppConstants.KEY_CACHED_EPG_XML)) {
+        prefs.edit().remove(AppConstants.KEY_CACHED_EPG_XML).apply()
+      }
+    }
+  }
+
+  private fun readCompactEpgCache(nowMillis: Long = System.currentTimeMillis()): Map<String, ChannelEpg> {
+    val file = compactEpgCacheFile()
+    if (!file.exists() || file.length() == 0L) return emptyMap()
+    if (file.length() > 4L * 1024L * 1024L) {
+      runCatching { file.delete() }
+      return emptyMap()
+    }
+    return try {
+      val root = JSONObject(file.readText(Charsets.UTF_8))
+      val channelsObj = root.optJSONObject("channels") ?: return emptyMap()
+      val aliasesObj = root.optJSONObject("aliases")
+      val out = LinkedHashMap<String, ChannelEpg>()
+      val keys = channelsObj.keys()
+      while (keys.hasNext()) {
+        val chId = keys.next()
+        val arr = channelsObj.optJSONArray(chId) ?: continue
+        val list =
+          buildList {
+            for (i in 0 until arr.length()) {
+              val item = arr.optJSONObject(i) ?: continue
+              val title = item.optString("t", "").trim()
+              val start = item.optLong("s", 0L)
+              val end = item.optLong("e", 0L)
+              if (title.isNotEmpty() && end > start && end >= nowMillis - 12L * 3_600_000L) {
+                add(
+                  EpgProgram(
+                    channelId = chId,
+                    title = title,
+                    description = item.optString("d", ""),
+                    startMillis = start,
+                    endMillis = end,
+                    category = item.optString("c", ""),
+                  )
+                )
+              }
+            }
+          }.sortedBy { it.startMillis }
+        if (list.isNotEmpty()) {
+          out[chId] =
+            ChannelEpg(
+              current = list.firstOrNull { nowMillis in it.startMillis until it.endMillis },
+              next = list.firstOrNull { it.startMillis > nowMillis },
+              upcoming = list.take(72),
+            )
+        }
+      }
+      if (aliasesObj != null) {
+        val aKeys = aliasesObj.keys()
+        while (aKeys.hasNext()) {
+          val alias = aKeys.next()
+          val targetId = aliasesObj.optString(alias, "")
+          out[targetId]?.let { out.putIfAbsent(alias, it) }
+        }
+      }
+      out
     } catch (t: Throwable) {
-      AppLogger.logError("readCachedEpgXml($index)", t)
-      null
+      AppLogger.logError("readCompactEpgCache", t)
+      runCatching { file.delete() }
+      emptyMap()
+    }
+  }
+
+  private fun writeCompactEpgCache(map: Map<String, ChannelEpg>) {
+    if (map.isEmpty()) return
+    try {
+      val channelsObj = JSONObject()
+      val aliasesObj = JSONObject()
+      val canonicalByIdentity = java.util.IdentityHashMap<ChannelEpg, String>()
+
+      map.forEach { (key, epg) ->
+        if (!key.startsWith("name:") && !channelsObj.has(key)) {
+          val arr = JSONArray()
+          epg.upcoming.take(48).forEach { prog ->
+            arr.put(
+              JSONObject().apply {
+                put("t", prog.title.take(120))
+                if (prog.description.isNotBlank()) put("d", prog.description.take(180))
+                put("s", prog.startMillis)
+                put("e", prog.endMillis)
+                if (prog.category.isNotBlank()) put("c", prog.category.take(48))
+              }
+            )
+          }
+          if (arr.length() > 0) {
+            channelsObj.put(key, arr)
+            canonicalByIdentity.putIfAbsent(epg, key)
+          }
+        }
+      }
+      map.forEach { (key, epg) ->
+        if (key.startsWith("name:")) {
+          val target = canonicalByIdentity[epg]
+          if (!target.isNullOrBlank()) {
+            aliasesObj.put(key, target)
+          }
+        }
+      }
+
+      val root =
+        JSONObject().apply {
+          put("channels", channelsObj)
+          put("aliases", aliasesObj)
+        }
+      compactEpgCacheFile().writeText(root.toString(), Charsets.UTF_8)
+    } catch (t: Throwable) {
+      AppLogger.logError("writeCompactEpgCache", t)
+    }
+  }
+
+  private class BoundedInputStream(
+    delegate: InputStream,
+    private val maxBytes: Long,
+  ) : FilterInputStream(delegate) {
+    private var bytesRead: Long = 0L
+
+    override fun read(): Int {
+      if (bytesRead >= maxBytes) return -1
+      val b = super.read()
+      if (b >= 0) bytesRead++
+      return b
     }
 
-  private fun writeCachedEpgXml(xml: String, index: Int = 0) {
-    try {
-      epgCacheFile(index).writeText(xml, Charsets.UTF_8)
-    } catch (t: Throwable) {
-      AppLogger.logError("writeCachedEpgXml($index)", t)
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+      if (bytesRead >= maxBytes) return -1
+      val allowed = minOf(len.toLong(), maxBytes - bytesRead).toInt()
+      val n = super.read(b, off, allowed)
+      if (n > 0) bytesRead += n
+      return n
     }
   }
 
@@ -1161,16 +1292,31 @@ class PlaylistRepository(private val context: Context) {
     }
   }
 
+  private fun streamParseXmlTvResponse(
+    rawStream: InputStream,
+    sourceUrl: String,
+  ): Map<String, ChannelEpg> {
+    val boundedCompressed = BoundedInputStream(rawStream, 14L * 1024L * 1024L)
+    val buffered = BufferedInputStream(boundedCompressed, 32 * 1024)
+    buffered.mark(4)
+    val b0 = buffered.read()
+    val b1 = buffered.read()
+    buffered.reset()
+    val isGzip =
+      sourceUrl.endsWith(".gz", ignoreCase = true) ||
+        (b0 == 0x1f && b1 == 0x8b)
+    val xmlStream: InputStream =
+      if (isGzip) GZIPInputStream(buffered, 32 * 1024) else buffered
+    return xmlStream.use { parseXmlTv(it) }
+  }
+
   suspend fun loadCachedEpg(language: AppLanguage = getLanguage()): Map<String, ChannelEpg> =
     withContext(Dispatchers.IO) {
+      purgeLegacyXmlCaches()
       val moroccanMap = MoroccanEpgProvider.loadCachedMoroccanEpg(context.cacheDir, language)
       val frenchSportsMap = FrenchSportsEpgProvider.loadCachedFrenchSportsEpg(context.cacheDir)
-      val cachedXmlMaps =
-        (0..AppConstants.DEFAULT_FRENCH_EPG_URLS.size).mapNotNull { idx ->
-          val xml = readCachedEpgXml(idx)
-          if (!xml.isNullOrBlank()) runCatching { parseXmlTv(xml) }.getOrNull() else null
-        }
-      mergeChannelEpgMaps(cachedXmlMaps + listOf(frenchSportsMap, moroccanMap))
+      val compactXmlMap = readCompactEpgCache()
+      mergeChannelEpgMaps(listOf(compactXmlMap, frenchSportsMap, moroccanMap))
     }
 
   suspend fun fetchEpg(
@@ -1178,7 +1324,16 @@ class PlaylistRepository(private val context: Context) {
     forceSportsRefresh: Boolean = false,
   ): Map<String, ChannelEpg> =
     withContext(Dispatchers.IO) {
+      purgeLegacyXmlCaches()
       val language = getLanguage()
+      val fastEpgClient =
+        httpClient.newBuilder()
+          .proxy(Proxy.NO_PROXY)
+          .connectTimeout(6, TimeUnit.SECONDS)
+          .readTimeout(12, TimeUnit.SECONDS)
+          .callTimeout(22, TimeUnit.SECONDS)
+          .build()
+
       val candidateUrls =
         buildList {
           val custom = epgUrlOverride.trim().ifBlank { AppConstants.OPTIONAL_XMLTV_EPG_URL.trim() }
@@ -1191,63 +1346,70 @@ class PlaylistRepository(private val context: Context) {
       coroutineScope {
         val moroccanDeferred =
           async {
-            MoroccanEpgProvider.fetchMoroccanEpgMap(
-              httpClient = httpClient,
-              cacheDir = context.cacheDir,
-              language = language,
-            )
+            withTimeoutOrNull(12_000L) {
+              MoroccanEpgProvider.fetchMoroccanEpgMap(
+                httpClient = fastEpgClient,
+                cacheDir = context.cacheDir,
+                language = language,
+              )
+            } ?: MoroccanEpgProvider.loadCachedMoroccanEpg(context.cacheDir, language)
           }
 
         val frenchSportsDeferred =
           async {
-            FrenchSportsEpgProvider.fetchFrenchSportsEpgMap(
-              httpClient = httpClient,
-              cacheDir = context.cacheDir,
-              forceRefresh = forceSportsRefresh,
-            )
+            withTimeoutOrNull(14_000L) {
+              FrenchSportsEpgProvider.fetchFrenchSportsEpgMap(
+                httpClient = fastEpgClient,
+                cacheDir = context.cacheDir,
+                forceRefresh = forceSportsRefresh,
+              )
+            } ?: FrenchSportsEpgProvider.loadCachedFrenchSportsEpg(context.cacheDir)
           }
 
-        val xmltvDeferreds =
-          candidateUrls.mapIndexed { idx, targetUrl ->
-            async {
-              val parsed =
-                runCatching {
-                  AppLogger.log("Fetching XMLTV EPG [$idx]: $targetUrl")
-                  val request =
-                    Request.Builder()
-                      .url(targetUrl)
-                      .header("User-Agent", AppConstants.STREAM_USER_AGENT)
-                      .build()
-                  httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                      AppLogger.log("EPG HTTP ${response.code} ($targetUrl)")
-                      null
-                    } else {
-                      val bytes = response.body?.bytes() ?: ByteArray(0)
-                      val xml = decodeEpgPayload(bytes, targetUrl)
-                      if (xml.isBlank()) {
-                        null
-                      } else {
-                        writeCachedEpgXml(xml, idx)
-                        parseXmlTv(xml).also {
-                          AppLogger.log("Parsed EPG [$idx] for ${it.size} channels")
-                        }
-                      }
+        // Stream XMLTV sequentially instead of holding 3 huge multi-MB XML payloads in memory simultaneously
+        val xmlMaps = mutableListOf<Map<String, ChannelEpg>>()
+        var loadedPrimaryXml = false
+        for ((idx, targetUrl) in candidateUrls.withIndex()) {
+          if (loadedPrimaryXml && idx >= 1) break
+          val parsed =
+            runCatching {
+              AppLogger.log("Streaming XMLTV EPG [$idx]: $targetUrl")
+              val request =
+                Request.Builder()
+                  .url(targetUrl)
+                  .header("User-Agent", AppConstants.STREAM_USER_AGENT)
+                  .build()
+              fastEpgClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                  AppLogger.log("EPG HTTP ${response.code} ($targetUrl)")
+                  null
+                } else {
+                  response.body?.byteStream()?.use { stream ->
+                    streamParseXmlTvResponse(stream, targetUrl).also {
+                      AppLogger.log("Stream-parsed EPG [$idx] for ${it.size} channels")
                     }
                   }
-                }.onFailure { t ->
-                  AppLogger.logError("fetchEpg($targetUrl)", t)
-                }.getOrNull()
+                }
+              }
+            }.onFailure { t ->
+              AppLogger.logError("fetchEpg($targetUrl)", t)
+            }.getOrNull()
 
-              parsed
-                ?: readCachedEpgXml(idx)
-                  ?.takeIf { it.isNotBlank() }
-                  ?.let { cached -> runCatching { parseXmlTv(cached) }.getOrNull() }
-                ?: emptyMap()
+          if (!parsed.isNullOrEmpty()) {
+            xmlMaps.add(parsed)
+            if (parsed.size >= 12) {
+              loadedPrimaryXml = true
             }
           }
+        }
 
-        val xmlMaps = xmltvDeferreds.awaitAll()
+        if (xmlMaps.isEmpty()) {
+          val compactCached = readCompactEpgCache()
+          if (compactCached.isNotEmpty()) xmlMaps.add(compactCached)
+        } else {
+          writeCompactEpgCache(mergeChannelEpgMaps(xmlMaps))
+        }
+
         val frenchSportsMap = runCatching { frenchSportsDeferred.await() }.getOrDefault(emptyMap())
         val moroccanMap = runCatching { moroccanDeferred.await() }.getOrDefault(emptyMap())
         mergeChannelEpgMaps(xmlMaps + listOf(frenchSportsMap, moroccanMap))
@@ -1496,13 +1658,20 @@ class PlaylistRepository(private val context: Context) {
     )
   }
 
-  internal fun parseXmlTv(xmlContent: String): Map<String, ChannelEpg> {
-    val now = System.currentTimeMillis()
+  internal fun parseXmlTv(xmlContent: String): Map<String, ChannelEpg> =
+    parseXmlTv(ByteArrayInputStream(xmlContent.toByteArray(Charsets.UTF_8)))
+
+  internal fun parseXmlTv(
+    inputStream: InputStream,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Map<String, ChannelEpg> {
+    val minKeepMillis = nowMillis - 12L * 3_600_000L
+    val maxKeepMillis = nowMillis + 48L * 3_600_000L
     val programsByChannel = mutableMapOf<String, MutableList<EpgProgram>>()
     val displayNamesToChannelId = mutableMapOf<String, String>()
 
     val parser = Xml.newPullParser()
-    parser.setInput(StringReader(xmlContent))
+    parser.setInput(BufferedInputStream(inputStream, 32 * 1024), "UTF-8")
 
     var currentChannelDefId = ""
     var insideChannelDef = false
@@ -1568,35 +1737,40 @@ class PlaylistRepository(private val context: Context) {
           } else if (insideProgramme) {
             if (text.isNotEmpty()) {
               when (tagName) {
-                "title" -> if (currentTitle.isEmpty()) currentTitle = text
-                "sub-title" -> if (currentSubtitle.isEmpty()) currentSubtitle = text
-                "desc" -> if (currentDesc.isEmpty()) currentDesc = text
+                "title" -> if (currentTitle.isEmpty()) currentTitle = text.take(140)
+                "sub-title" -> if (currentSubtitle.isEmpty()) currentSubtitle = text.take(120)
+                "desc" -> if (currentDesc.isEmpty()) currentDesc = text.take(220)
                 "category" -> {
                   currentCategory =
-                    if (currentCategory.isEmpty()) text else "$currentCategory • $text"
+                    if (currentCategory.isEmpty()) text.take(48)
+                    else if (currentCategory.length < 70) "$currentCategory • ${text.take(30)}"
+                    else currentCategory
                 }
-                "episode-num" -> if (currentEpisodeNum.isEmpty()) currentEpisodeNum = text
+                "episode-num" -> if (currentEpisodeNum.isEmpty()) currentEpisodeNum = text.take(24)
               }
             }
             if (tagName == "programme") {
               if (currentChannelId.isNotEmpty() &&
                 currentTitle.isNotEmpty() &&
-                currentStop >= now - 12L * 3_600_000L
+                currentStop >= minKeepMillis &&
+                currentStart <= maxKeepMillis
               ) {
                 val list = programsByChannel.getOrPut(currentChannelId) { mutableListOf() }
-                list.add(
-                  EpgProgram(
-                    channelId = currentChannelId,
-                    title = currentTitle,
-                    description = currentDesc,
-                    startMillis = currentStart,
-                    endMillis = currentStop,
-                    subtitle = currentSubtitle,
-                    category = currentCategory,
-                    episodeNum = currentEpisodeNum,
-                    iconUrl = currentIconUrl,
+                if (list.size < 72) {
+                  list.add(
+                    EpgProgram(
+                      channelId = currentChannelId,
+                      title = currentTitle,
+                      description = currentDesc,
+                      startMillis = currentStart,
+                      endMillis = currentStop,
+                      subtitle = currentSubtitle,
+                      category = currentCategory,
+                      episodeNum = currentEpisodeNum,
+                      iconUrl = currentIconUrl,
+                    )
                   )
-                )
+                }
               }
               insideProgramme = false
             }
@@ -1611,9 +1785,9 @@ class PlaylistRepository(private val context: Context) {
     val channelEpgs =
       programsByChannel.mapValues { (_, list) ->
         val sorted = list.sortedBy { it.startMillis }
-        val current = sorted.firstOrNull { now in it.startMillis..it.endMillis }
-        val next = sorted.firstOrNull { it.startMillis > now }
-        val upcoming = sorted.filter { it.endMillis >= now - 12L * 3_600_000L }.take(96)
+        val current = sorted.firstOrNull { nowMillis in it.startMillis..it.endMillis }
+        val next = sorted.firstOrNull { it.startMillis > nowMillis }
+        val upcoming = sorted.filter { it.endMillis >= minKeepMillis }.take(72)
         ChannelEpg(current = current, next = next, upcoming = upcoming)
       }.toMutableMap()
 

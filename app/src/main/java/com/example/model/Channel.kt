@@ -92,12 +92,26 @@ enum class OkButtonAction(val key: String) {
   }
 }
 
+enum class VideoQualityCap(val maxHeight: Int, val maxWidth: Int) {
+  AUTO(0, 0),
+  CAP_1080P(1080, 1920),
+  CAP_720P(720, 1280),
+  CAP_480P(480, 854),
+  CAP_360P(360, 640);
+
+  companion object {
+    fun fromMaxHeight(height: Int): VideoQualityCap =
+      entries.firstOrNull { it.maxHeight == height } ?: AUTO
+  }
+}
+
 data class RemotePreferences(
   val upDownAction: DpadUpDownAction = DpadUpDownAction.PREV_NEXT,
   val okAction: OkButtonAction = OkButtonAction.SHOW_INFO_BAR,
   val osdTimeoutSeconds: Int = 7,
   val uiFocusSoundEnabled: Boolean = true,
   val showPlayerTopIcons: Boolean = true,
+  val defaultMaxVideoHeight: Int = 0,
 )
 
 enum class AppThemeMode(val key: String) {

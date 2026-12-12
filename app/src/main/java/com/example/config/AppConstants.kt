@@ -56,6 +56,7 @@ object AppConstants {
   const val KEY_DVR_RETENTION_POLICY = "dvr_retention_policy"
   const val KEY_UI_FOCUS_SOUND_ENABLED = "ui_focus_sound_enabled"
   const val KEY_SHOW_PLAYER_TOP_ICONS = "show_player_top_icons"
+  const val KEY_DEFAULT_MAX_VIDEO_HEIGHT = "default_max_video_height"
   const val KEY_SAVE_LOGOS_LOCALLY = "save_logos_locally"
   const val KEY_APP_THEME_MODE = "app_theme_mode"
   const val KEY_RECEIVER_CHANNEL_NAME_SIZE_SP = "receiver_channel_name_size_sp"

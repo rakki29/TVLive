@@ -90,6 +90,7 @@ import com.example.model.EpgTimeZoneMode
 import com.example.model.OkButtonAction
 import com.example.model.ReceiverThemeStylePreferences
 import com.example.model.RecordingRetentionPolicy
+import com.example.model.VideoQualityCap
 import com.example.network.ChannelSourceOverride
 import com.example.network.DohProvider
 import com.example.network.FranceTntSourcePriority
@@ -156,6 +157,7 @@ fun SettingsScreenOverlay(
   onUpdateOkAction: (OkButtonAction) -> Unit,
   onUpdateOsdTimeout: (Int) -> Unit,
   onUpdateShowPlayerTopIcons: (Boolean) -> Unit = {},
+  onUpdateMaxVideoQuality: (VideoQualityCap) -> Unit = {},
   onUpdateUiFocusSound: (Boolean) -> Unit = {},
   onSelectThemeMode: (AppThemeMode) -> Unit = {},
   onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit = {},
@@ -445,6 +447,7 @@ fun SettingsScreenOverlay(
               onUpdateOkAction = onUpdateOkAction,
               onUpdateOsdTimeout = onUpdateOsdTimeout,
               onUpdateShowPlayerTopIcons = onUpdateShowPlayerTopIcons,
+              onUpdateMaxVideoQuality = onUpdateMaxVideoQuality,
               onUpdateUiFocusSound = onUpdateUiFocusSound,
               onSelectThemeMode = onSelectThemeMode,
               onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
@@ -572,6 +575,7 @@ fun SettingsScreenOverlay(
               onUpdateOkAction = onUpdateOkAction,
               onUpdateOsdTimeout = onUpdateOsdTimeout,
               onUpdateShowPlayerTopIcons = onUpdateShowPlayerTopIcons,
+              onUpdateMaxVideoQuality = onUpdateMaxVideoQuality,
               onUpdateUiFocusSound = onUpdateUiFocusSound,
               onSelectThemeMode = onSelectThemeMode,
               onUpdateReceiverThemeStyle = onUpdateReceiverThemeStyle,
@@ -637,6 +641,7 @@ private fun SettingsContentContainer(
   onUpdateOkAction: (OkButtonAction) -> Unit,
   onUpdateOsdTimeout: (Int) -> Unit,
   onUpdateShowPlayerTopIcons: (Boolean) -> Unit,
+  onUpdateMaxVideoQuality: (VideoQualityCap) -> Unit,
   onUpdateUiFocusSound: (Boolean) -> Unit,
   onSelectThemeMode: (AppThemeMode) -> Unit,
   onUpdateReceiverThemeStyle: (ReceiverThemeStylePreferences) -> Unit,
@@ -747,6 +752,7 @@ private fun SettingsContentContainer(
             state = state,
             onUpdateOsdTimeout = onUpdateOsdTimeout,
             onUpdateShowPlayerTopIcons = onUpdateShowPlayerTopIcons,
+            onUpdateMaxVideoQuality = onUpdateMaxVideoQuality,
           )
         }
 
@@ -1789,9 +1795,11 @@ private fun PlayerSettingsSection(
   state: MubasherUiState,
   onUpdateOsdTimeout: (Int) -> Unit,
   onUpdateShowPlayerTopIcons: (Boolean) -> Unit,
+  onUpdateMaxVideoQuality: (VideoQualityCap) -> Unit,
 ) {
   val strings = LocalAppStrings.current
   val prefs = state.remotePreferences
+  val activeCap = VideoQualityCap.fromMaxHeight(prefs.defaultMaxVideoHeight)
 
   Text(
     text = strings.playerSettingsTitle,
@@ -1808,13 +1816,72 @@ private fun PlayerSettingsSection(
   HorizontalDivider(color = BroadcastBorder)
 
   Text(
+    text = strings.playerMaxQualityTitle,
+    style = MaterialTheme.typography.titleMedium,
+    color = BroadcastTextPrimary,
+    fontWeight = FontWeight.Bold,
+  )
+  Text(
+    text = strings.playerMaxQualityDesc,
+    style = MaterialTheme.typography.labelSmall,
+    color = BroadcastTextSecondary,
+  )
+  Row(
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    VideoQualityCap.entries.forEach { cap ->
+      val isSelected = activeCap == cap
+      var isFocused by remember { mutableStateOf(false) }
+      val label =
+        when (cap) {
+          VideoQualityCap.AUTO -> strings.qualityCapAutoLabel
+          VideoQualityCap.CAP_1080P -> strings.qualityCap1080Label
+          VideoQualityCap.CAP_720P -> strings.qualityCap720Label
+          VideoQualityCap.CAP_480P -> strings.qualityCap480Label
+          VideoQualityCap.CAP_360P -> strings.qualityCap360Label
+        }
+      Surface(
+        onClick = { onUpdateMaxVideoQuality(cap) },
+        shape = RoundedCornerShape(12.dp),
+        color =
+          when {
+            isFocused -> Color(0xFF283246)
+            isSelected -> Color(0xFF1D2636)
+            else -> BroadcastSurfaceElevated
+          },
+        border =
+          BorderStroke(
+            width = if (isFocused || isSelected) 1.5.dp else 1.dp,
+            color = if (isFocused) Color.White else if (isSelected) BroadcastEmerald else BroadcastBorder,
+          ),
+        modifier =
+          Modifier
+            .minimumInteractiveComponentSize()
+            .onFocusChanged { isFocused = it.isFocused }
+            .testTag("max_quality_${cap.maxHeight}p"),
+      ) {
+        Text(
+          text = label,
+          style = MaterialTheme.typography.labelMedium,
+          color = Color.White,
+          fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Medium,
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+      }
+    }
+  }
+
+  HorizontalDivider(color = BroadcastBorder)
+
+  Text(
     text = strings.remoteTimeoutLabel,
     style = MaterialTheme.typography.titleMedium,
     color = BroadcastTextPrimary,
     fontWeight = FontWeight.Bold,
   )
   Row(
-    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup(),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     listOf(4, 7, 10, 15, 0).forEach { seconds ->

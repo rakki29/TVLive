@@ -212,8 +212,8 @@ class CustomThemesAndSettingsTabTest {
 
   @Test
   fun `release version bump and GitHub update repo match rakki29 TVLive`() {
-    assertEquals(22, BuildConfig.VERSION_CODE)
-    assertEquals("2.8.1", BuildConfig.VERSION_NAME)
+    assertEquals(23, BuildConfig.VERSION_CODE)
+    assertEquals("2.9", BuildConfig.VERSION_NAME)
     assertEquals("rakki29/TVLive", AppUpdateChecker.GITHUB_OWNER_REPO)
   }
 }

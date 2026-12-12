@@ -7,8 +7,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,8 +81,6 @@ import com.example.ui.theme.BroadcastAmber
 import com.example.ui.theme.BroadcastBorder
 import com.example.ui.theme.BroadcastEmerald
 import com.example.ui.theme.BroadcastLiveDot
-import com.example.ui.theme.BroadcastSurface
-import com.example.ui.theme.BroadcastSurfaceElevated
 import com.example.ui.theme.BroadcastTextPrimary
 import com.example.ui.theme.BroadcastTextSecondary
 import com.example.ui.theme.LocalAppThemeMode
@@ -89,7 +90,7 @@ import com.example.ui.theme.ReceiverPanelBottom
 import com.example.ui.theme.ReceiverPanelTop
 import com.example.ui.theme.ReceiverRowBg
 import com.example.ui.theme.ReceiverRowFocusBorder
-import com.example.ui.theme.ReceiverRowFocusStart
+import kotlinx.coroutines.delay
 
 @Composable
 fun SportsScreenOverlay(
@@ -116,7 +117,9 @@ fun SportsScreenOverlay(
     val tokens = LocalAppThemeTokens.current
     val isReceiverTheme = LocalAppThemeMode.current == AppThemeMode.RECEIVER
     val richTheme = tokens.isRichCustomTheme
+    val todayChipFocusRequester = remember { FocusRequester() }
     val closeFocusRequester = remember { FocusRequester() }
+    val retryFocusRequester = remember { FocusRequester() }
 
     BackHandler(enabled = sportsState.isVisible) {
       if (sportsState.selectedMatch != null) {
@@ -128,7 +131,9 @@ fun SportsScreenOverlay(
 
     LaunchedEffect(sportsState.isVisible) {
       if (sportsState.isVisible) {
-        runCatching { closeFocusRequester.requestFocus() }
+        withFrameNanos { }
+        delay(30L)
+        runCatching { todayChipFocusRequester.requestFocus() }
       }
     }
 
@@ -152,19 +157,31 @@ fun SportsScreenOverlay(
         )
       }
 
-    val overlayModifier =
+    // 100% solid opaque window backdrop — never transparent over live TV
+    val solidTopColor =
       when {
-        richTheme ->
-          Modifier.background(Brush.verticalGradient(listOf(tokens.panelTopColor, tokens.panelBottomColor)))
-        isReceiverTheme -> Modifier.background(Brush.verticalGradient(listOf(ReceiverPanelTop, ReceiverPanelBottom)))
-        else -> Modifier.background(BroadcastSurface.copy(alpha = 0.96f))
+        richTheme -> tokens.panelTopColor.copy(alpha = 1f)
+        isReceiverTheme -> ReceiverPanelTop.copy(alpha = 1f)
+        else -> Color(0xFF070A10)
+      }
+    val solidBottomColor =
+      when {
+        richTheme -> tokens.panelBottomColor.copy(alpha = 1f)
+        isReceiverTheme -> ReceiverPanelBottom.copy(alpha = 1f)
+        else -> Color(0xFF0D131E)
       }
 
     BoxWithConstraints(
       modifier =
         Modifier
           .fillMaxSize()
-          .then(overlayModifier)
+          .background(Color(0xFF070A10))
+          .background(Brush.verticalGradient(listOf(solidTopColor, solidBottomColor)))
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {},
+          )
           .windowInsetsPadding(WindowInsets.safeDrawing)
           .testTag("sports_screen_overlay"),
     ) {
@@ -174,6 +191,7 @@ fun SportsScreenOverlay(
         modifier =
           Modifier
             .fillMaxSize()
+            .focusGroup()
             .padding(horizontal = if (isCompact) 12.dp else 22.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
@@ -190,9 +208,9 @@ fun SportsScreenOverlay(
                 .clip(RoundedCornerShape(12.dp))
                 .background(
                   when {
-                    richTheme -> tokens.accentPrimary.copy(alpha = 0.18f)
+                    richTheme -> tokens.accentPrimary.copy(alpha = 0.22f)
                     isReceiverTheme -> ReceiverRowBg
-                    else -> BroadcastEmerald.copy(alpha = 0.18f)
+                    else -> BroadcastEmerald.copy(alpha = 0.20f)
                   }
                 )
                 .border(
@@ -214,7 +232,7 @@ fun SportsScreenOverlay(
             Text(
               text = strings.sportsScreenTitle,
               style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-              color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
+              color = Color.White,
               fontWeight = FontWeight.ExtraBold,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -281,7 +299,7 @@ fun SportsScreenOverlay(
           }
         }
 
-        // Day Tabs + 5 Leagues Filter Row
+        // Day Tabs Row
         Row(
           modifier =
             Modifier
@@ -303,12 +321,14 @@ fun SportsScreenOverlay(
               label = label,
               selected = selected,
               accentHighlight = true,
+              focusRequester = if (tab == SportsDateTab.TODAY) todayChipFocusRequester else null,
               onClick = { onSelectDateTab(tab) },
               testTag = "sports_date_${tab.dayOffset}",
             )
           }
         }
 
+        // 5 Major Leagues + Botola Pro Filter Row
         Row(
           modifier =
             Modifier
@@ -332,7 +352,7 @@ fun SportsScreenOverlay(
 
         // Match list
         if (sportsState.isLoading && displayedMatches.isEmpty()) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
             Column(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -343,33 +363,34 @@ fun SportsScreenOverlay(
               Text(
                 text = strings.sportsSyncingLabel,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
+                color = Color.White,
               )
             }
           }
         } else if (displayedMatches.isEmpty()) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
             Column(
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
               modifier = Modifier.padding(24.dp),
             ) {
               Text(
                 text = sportsState.errorMessage ?: strings.sportsNoMatchesHint,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (richTheme) tokens.textSecondary else BroadcastTextSecondary,
+                color = BroadcastTextSecondary,
               )
               SportsHeaderActionChip(
                 label = strings.sportsRefreshButton,
                 isLoading = sportsState.isLoading,
                 onClick = onRefreshFlashScore,
                 testTag = "sports_retry_sync_button",
+                focusRequester = retryFocusRequester,
               )
             }
           }
         } else {
           LazyColumn(
-            modifier = Modifier.fillMaxSize().weight(1f),
+            modifier = Modifier.fillMaxSize().weight(1f).focusGroup(),
             contentPadding = PaddingValues(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
@@ -423,38 +444,30 @@ private fun SportsMatchCard(
   val cardShape = if (richTheme) tokens.cardShape else RoundedCornerShape(14.dp)
   val bg =
     when {
-      isFocused && richTheme -> tokens.cardFocused
-      isFocused && isReceiverTheme -> ReceiverRowFocusStart
-      isFocused -> Color(0xFF1F2737)
-      richTheme -> tokens.cardSurface
-      isReceiverTheme -> ReceiverRowBg
-      else -> BroadcastSurfaceElevated
+      isFocused && isReceiverTheme -> Color(0xFF153463)
+      isFocused -> Color(0xFF1A2942)
+      richTheme -> tokens.cardSurface.copy(alpha = 1f)
+      isReceiverTheme -> Color(0xFF0E1B3A)
+      else -> Color(0xFF131A26)
     }
   val borderColor =
     when {
-      isFocused && richTheme -> Color.White
       isFocused && isReceiverTheme -> ReceiverRowFocusBorder
       isFocused -> Color.White
-      isLive -> BroadcastLiveDot.copy(alpha = 0.7f)
+      isLive -> BroadcastLiveDot.copy(alpha = 0.78f)
       richTheme -> tokens.borderDefault
       isReceiverTheme -> ReceiverBorderBlue
       else -> BroadcastBorder
     }
 
-  val primaryTextColor =
-    if (isFocused && richTheme) tokens.cardFocusedInk
-    else if (richTheme) tokens.textPrimary
-    else BroadcastTextPrimary
-  val secondaryTextColor =
-    if (isFocused && richTheme) tokens.cardFocusedInk.copy(alpha = 0.78f)
-    else if (richTheme) tokens.textSecondary
-    else BroadcastTextSecondary
+  val primaryTextColor = Color.White
+  val secondaryTextColor = Color(0xFFB4C0D3)
 
   Surface(
     onClick = onClick,
     shape = cardShape,
     color = bg,
-    border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor),
+    border = BorderStroke(if (isFocused) 2.5.dp else 1.dp, borderColor),
     modifier =
       Modifier
         .fillMaxWidth()
@@ -474,12 +487,7 @@ private fun SportsMatchCard(
         Text(
           text = leagueLabel,
           style = MaterialTheme.typography.labelMedium,
-          color =
-            when {
-              isFocused && richTheme -> tokens.cardFocusedInk
-              richTheme -> tokens.accentPrimary
-              else -> BroadcastAmber
-            },
+          color = if (richTheme) tokens.accentPrimary else BroadcastAmber,
           fontWeight = FontWeight.Bold,
           modifier = Modifier.weight(1f),
           maxLines = 1,
@@ -493,8 +501,8 @@ private fun SportsMatchCard(
             modifier =
               Modifier
                 .clip(RoundedCornerShape(50))
-                .background(BroadcastEmerald.copy(alpha = 0.18f))
-                .border(1.dp, BroadcastEmerald.copy(alpha = 0.7f), RoundedCornerShape(50))
+                .background(BroadcastEmerald.copy(alpha = 0.22f))
+                .border(1.dp, BroadcastEmerald.copy(alpha = 0.78f), RoundedCornerShape(50))
                 .padding(horizontal = 8.dp, vertical = 2.dp),
           ) {
             Text(
@@ -525,9 +533,9 @@ private fun SportsMatchCard(
               .clip(RoundedCornerShape(50))
               .background(
                 when {
-                  isLive -> BroadcastLiveDot.copy(alpha = 0.22f)
-                  match.status == MatchStatus.FINISHED -> Color.White.copy(alpha = 0.12f)
-                  else -> BroadcastAmber.copy(alpha = 0.18f)
+                  isLive -> BroadcastLiveDot.copy(alpha = 0.24f)
+                  match.status == MatchStatus.FINISHED -> Color.White.copy(alpha = 0.14f)
+                  else -> BroadcastAmber.copy(alpha = 0.20f)
                 }
               )
               .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -577,8 +585,8 @@ private fun SportsMatchCard(
           modifier =
             Modifier
               .clip(RoundedCornerShape(8.dp))
-              .background(Color.Black.copy(alpha = 0.35f))
-              .border(1.dp, borderColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+              .background(Color(0xFF0A0E16))
+              .border(1.dp, borderColor.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
               .padding(horizontal = 12.dp, vertical = 5.dp),
         ) {
           Text(
@@ -626,16 +634,28 @@ private fun SportsMatchBroadcastDialog(
   val richTheme = tokens.isRichCustomTheme
   val hasExactEpg = remember(broadcasts) { broadcasts.any { it.isExactEpgMatch } }
   val closeDialogFocus = remember { FocusRequester() }
+  val firstChannelFocus = remember { FocusRequester() }
 
   LaunchedEffect(match.id) {
-    runCatching { closeDialogFocus.requestFocus() }
+    withFrameNanos { }
+    delay(24L)
+    if (broadcasts.isNotEmpty()) {
+      runCatching { firstChannelFocus.requestFocus() }
+    } else {
+      runCatching { closeDialogFocus.requestFocus() }
+    }
   }
 
   Box(
     modifier =
       Modifier
         .fillMaxSize()
-        .background(Color.Black.copy(alpha = 0.72f))
+        .background(Color.Black.copy(alpha = 0.86f))
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss,
+        )
         .padding(16.dp)
         .testTag("sports_broadcast_dialog"),
     contentAlignment = Alignment.Center,
@@ -646,13 +666,19 @@ private fun SportsMatchBroadcastDialog(
           .fillMaxWidth()
           .widthIn(max = 640.dp)
           .clip(RoundedCornerShape(18.dp))
-          .background(if (richTheme) tokens.cardElevated else BroadcastSurface)
+          .background(if (richTheme) tokens.cardElevated.copy(alpha = 1f) else Color(0xFF0E1420))
           .border(1.5.dp, if (richTheme) tokens.borderSelected else BroadcastBorder, RoundedCornerShape(18.dp))
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {},
+          )
+          .focusGroup()
           .padding(18.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
@@ -672,7 +698,7 @@ private fun SportsMatchBroadcastDialog(
           Text(
             text = "${match.homeTeam} vs ${match.awayTeam}$scoreSuffix",
             style = MaterialTheme.typography.titleMedium,
-            color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
+            color = Color.White,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -694,21 +720,26 @@ private fun SportsMatchBroadcastDialog(
             Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(10.dp))
-              .background(BroadcastAmber.copy(alpha = 0.14f))
+              .background(BroadcastAmber.copy(alpha = 0.16f))
               .padding(10.dp),
         )
       }
 
       LazyColumn(
-        modifier = Modifier.fillMaxWidth().height(340.dp),
+        modifier = Modifier.fillMaxWidth().height(340.dp).focusGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        items(broadcasts, key = { "${it.channel.id}_${it.program?.startMillis ?: 0L}" }) { item ->
+        items(broadcasts.indices.toList(), key = { idx ->
+          val item = broadcasts[idx]
+          "${item.channel.id}_${item.program?.startMillis ?: 0L}"
+        }) { idx ->
+          val item = broadcasts[idx]
           SportsBroadcastRow(
             item = item,
             epgTimeZoneMode = epgTimeZoneMode,
             strings = strings,
             language = language,
+            watchFocusRequester = if (idx == 0) firstChannelFocus else null,
             onWatchLive = { onWatchChannel(item, false) },
             onWatchTimeshift = { onWatchChannel(item, true) },
           )
@@ -724,6 +755,7 @@ private fun SportsBroadcastRow(
   epgTimeZoneMode: EpgTimeZoneMode,
   strings: AppStrings,
   language: AppLanguage,
+  watchFocusRequester: FocusRequester? = null,
   onWatchLive: () -> Unit,
   onWatchTimeshift: () -> Unit,
 ) {
@@ -735,10 +767,10 @@ private fun SportsBroadcastRow(
       Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(12.dp))
-        .background(if (richTheme) tokens.cardSurface else BroadcastSurfaceElevated)
+        .background(if (richTheme) tokens.cardSurface.copy(alpha = 1f) else Color(0xFF151D2B))
         .border(
           1.dp,
-          if (item.isExactEpgMatch) BroadcastEmerald.copy(alpha = 0.7f) else BroadcastBorder,
+          if (item.isExactEpgMatch) BroadcastEmerald.copy(alpha = 0.72f) else BroadcastBorder,
           RoundedCornerShape(12.dp),
         )
         .padding(10.dp),
@@ -765,7 +797,7 @@ private fun SportsBroadcastRow(
         Text(
           text = item.channel.displayName(language),
           style = MaterialTheme.typography.titleSmall,
-          color = if (richTheme) tokens.textPrimary else BroadcastTextPrimary,
+          color = Color.White,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -792,7 +824,7 @@ private fun SportsBroadcastRow(
       Text(
         text = progSummary,
         style = MaterialTheme.typography.labelMedium,
-        color = if (richTheme) tokens.textSecondary else BroadcastTextSecondary,
+        color = Color(0xFFB4C0D3),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
@@ -805,6 +837,7 @@ private fun SportsBroadcastRow(
       SportsPlayChip(
         label = strings.sportsWatchChannel,
         highlighted = true,
+        focusRequester = watchFocusRequester,
         onClick = onWatchLive,
         testTag = "sports_watch_channel_${item.channel.id}",
       )
@@ -826,6 +859,7 @@ private fun SportsPlayChip(
   highlighted: Boolean,
   onClick: () -> Unit,
   testTag: String,
+  focusRequester: FocusRequester? = null,
 ) {
   var isFocused by remember { mutableStateOf(false) }
   Surface(
@@ -833,13 +867,14 @@ private fun SportsPlayChip(
     shape = RoundedCornerShape(8.dp),
     color =
       when {
-        isFocused -> Color.White
-        highlighted -> BroadcastEmerald.copy(alpha = 0.24f)
-        else -> BroadcastAmber.copy(alpha = 0.20f)
+        isFocused && highlighted -> Color(0xFF154734)
+        isFocused -> Color(0xFF473314)
+        highlighted -> Color(0xFF123026)
+        else -> Color(0xFF332714)
       },
     border =
       BorderStroke(
-        width = if (isFocused) 2.dp else 1.dp,
+        width = if (isFocused) 2.5.dp else 1.dp,
         color =
           when {
             isFocused -> Color.White
@@ -850,6 +885,7 @@ private fun SportsPlayChip(
     modifier =
       Modifier
         .minimumInteractiveComponentSize()
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .onFocusChanged { isFocused = it.isFocused }
         .testTag(testTag),
   ) {
@@ -861,13 +897,13 @@ private fun SportsPlayChip(
       Icon(
         imageVector = Icons.Rounded.PlayArrow,
         contentDescription = label,
-        tint = if (isFocused) Color(0xFF090A0D) else if (highlighted) BroadcastEmerald else BroadcastAmber,
+        tint = if (isFocused) Color.White else if (highlighted) BroadcastEmerald else BroadcastAmber,
         modifier = Modifier.size(16.dp),
       )
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        color = if (isFocused) Color(0xFF090A0D) else Color.White,
+        color = Color.White,
         fontWeight = FontWeight.Bold,
       )
     }
@@ -881,6 +917,7 @@ private fun SportsFilterChip(
   accentHighlight: Boolean,
   onClick: () -> Unit,
   testTag: String,
+  focusRequester: FocusRequester? = null,
 ) {
   val tokens = LocalAppThemeTokens.current
   val richTheme = tokens.isRichCustomTheme
@@ -897,13 +934,14 @@ private fun SportsFilterChip(
     shape = RoundedCornerShape(50),
     color =
       when {
-        isFocused -> Color.White
-        selected -> activeTint.copy(alpha = 0.24f)
-        else -> BroadcastSurfaceElevated
+        isFocused -> Color(0xFF1C3554)
+        selected && accentHighlight -> Color(0xFF332610)
+        selected -> Color(0xFF123026)
+        else -> Color(0xFF141B27)
       },
     border =
       BorderStroke(
-        width = if (isFocused) 2.dp else 1.dp,
+        width = if (isFocused) 2.5.dp else if (selected) 1.5.dp else 1.dp,
         color =
           when {
             isFocused -> Color.White
@@ -914,18 +952,14 @@ private fun SportsFilterChip(
     modifier =
       Modifier
         .minimumInteractiveComponentSize()
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .onFocusChanged { isFocused = it.isFocused }
         .testTag(testTag),
   ) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
-      color =
-        when {
-          isFocused -> Color(0xFF090A0D)
-          selected -> Color.White
-          else -> BroadcastTextSecondary
-        },
+      color = if (selected || isFocused) Color.White else Color(0xFFB4C0D3),
       fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
       maxLines = 1,
@@ -940,16 +974,18 @@ private fun SportsHeaderActionChip(
   onClick: () -> Unit,
   testTag: String,
   modifier: Modifier = Modifier,
+  focusRequester: FocusRequester? = null,
 ) {
   var isFocused by remember { mutableStateOf(false) }
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(10.dp),
-    color = if (isFocused) Color.White else BroadcastSurfaceElevated,
-    border = BorderStroke(if (isFocused) 2.dp else 1.dp, if (isFocused) Color.White else BroadcastBorder),
+    color = if (isFocused) Color(0xFF1C3554) else Color(0xFF151D2B),
+    border = BorderStroke(if (isFocused) 2.5.dp else 1.dp, if (isFocused) Color.White else BroadcastBorder),
     modifier =
       modifier
         .minimumInteractiveComponentSize()
+        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .onFocusChanged { isFocused = it.isFocused }
         .testTag(testTag),
   ) {
@@ -962,13 +998,13 @@ private fun SportsHeaderActionChip(
         CircularProgressIndicator(
           modifier = Modifier.size(15.dp),
           strokeWidth = 2.dp,
-          color = if (isFocused) Color(0xFF090A0D) else BroadcastEmerald,
+          color = if (isFocused) Color.White else BroadcastEmerald,
         )
       } else {
         Icon(
           imageVector = Icons.Rounded.Refresh,
           contentDescription = label,
-          tint = if (isFocused) Color(0xFF090A0D) else Color.White,
+          tint = Color.White,
           modifier = Modifier.size(16.dp),
         )
       }
@@ -976,7 +1012,7 @@ private fun SportsHeaderActionChip(
       Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = if (isFocused) Color(0xFF090A0D) else Color.White,
+        color = Color.White,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
       )
@@ -994,8 +1030,8 @@ private fun SportsCloseButton(
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(10.dp),
-    color = if (isFocused) Color.White else BroadcastSurfaceElevated,
-    border = BorderStroke(if (isFocused) 2.dp else 1.dp, if (isFocused) Color.White else BroadcastBorder),
+    color = if (isFocused) Color(0xFF541C24) else Color(0xFF151D2B),
+    border = BorderStroke(if (isFocused) 2.5.dp else 1.dp, if (isFocused) Color.White else BroadcastBorder),
     modifier =
       Modifier
         .minimumInteractiveComponentSize()
@@ -1007,7 +1043,7 @@ private fun SportsCloseButton(
       Icon(
         imageVector = Icons.Rounded.Close,
         contentDescription = contentDescription,
-        tint = if (isFocused) Color(0xFF090A0D) else Color.White,
+        tint = Color.White,
         modifier = Modifier.size(20.dp),
       )
     }

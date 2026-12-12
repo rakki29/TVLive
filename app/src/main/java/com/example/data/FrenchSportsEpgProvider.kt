@@ -5,15 +5,19 @@ import com.example.model.ChannelEpg
 import com.example.model.EpgProgram
 import com.example.util.AppLogger
 import java.io.File
+import java.io.InputStream
+import java.net.Proxy
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -30,6 +34,17 @@ object FrenchSportsEpgProvider {
 
   private const val CACHE_FILE_NAME = "cached_french_sports_epg_v1.json"
   private const val CACHE_TTL_MILLIS = 90L * 60L * 1000L
+  private const val MAX_HTML_BYTES = 600_000
+  private const val MAX_SCRIPT_CHARS = 450_000
+  private const val MAX_CACHE_FILE_BYTES = 2L * 1024L * 1024L
+
+  private fun buildFastEpgClient(base: OkHttpClient): OkHttpClient =
+    base.newBuilder()
+      .proxy(Proxy.NO_PROXY)
+      .connectTimeout(5, TimeUnit.SECONDS)
+      .readTimeout(7, TimeUnit.SECONDS)
+      .callTimeout(9, TimeUnit.SECONDS)
+      .build()
 
   private data class ChannelGuideSource(
     val epgId: String,
@@ -121,6 +136,10 @@ object FrenchSportsEpgProvider {
   ): Map<String, ChannelEpg> {
     val cachedFile = File(cacheDir, CACHE_FILE_NAME)
     if (!cachedFile.exists() || cachedFile.length() == 0L) return emptyMap()
+    if (cachedFile.length() > MAX_CACHE_FILE_BYTES) {
+      runCatching { cachedFile.delete() }
+      return emptyMap()
+    }
     return readCacheJson(cachedFile, nowMillis)
   }
 
@@ -132,7 +151,7 @@ object FrenchSportsEpgProvider {
   ): Map<String, ChannelEpg> =
     withContext(Dispatchers.IO) {
       val cachedFile = File(cacheDir, CACHE_FILE_NAME)
-      if (!forceRefresh && cachedFile.exists() && cachedFile.length() > 0L) {
+      if (!forceRefresh && cachedFile.exists() && cachedFile.length() in 1L..MAX_CACHE_FILE_BYTES) {
         val age = nowMillis - cachedFile.lastModified()
         if (age in 0L until CACHE_TTL_MILLIS) {
           val fromCache = readCacheJson(cachedFile, nowMillis)
@@ -142,53 +161,59 @@ object FrenchSportsEpgProvider {
         }
       }
 
+      val fastClient = buildFastEpgClient(httpClient)
       val result = LinkedHashMap<String, ChannelEpg>()
       try {
-        coroutineScope {
-          val canalPortalJobs =
-            CANAL_PROGRAMME_TV_URLS.map { url ->
-              async {
-                runCatching {
-                  val html = fetchUrlString(httpClient, url)
-                  if (html.isNotBlank()) parseCanalProgrammeTvHtml(html, nowMillis) else emptyMap()
-                }.getOrDefault(emptyMap())
-              }
-            }
-
-          val perChannelJobs =
-            SPORTS_CHANNEL_SOURCES.map { src ->
-              async {
-                val teleramaUrl = "https://television.telerama.fr/chaine/${src.teleramaSlug}"
-                val candidateUrls =
-                  buildList {
-                    add(teleramaUrl)
-                    if (src.leFigaroUrl.isNotBlank()) add(src.leFigaroUrl)
-                  }
-                for (url in candidateUrls) {
-                  val html = runCatching { fetchUrlString(httpClient, url) }.getOrDefault("")
-                  if (html.isBlank()) continue
-                  val parsed = parseScheduleHtml(html, src.epgId, nowMillis)
-                  if (parsed != null && parsed.upcoming.size >= 2) {
-                    return@async src.epgId to parsed
-                  }
+        withTimeoutOrNull(14_000L) {
+          coroutineScope {
+            val canalPortalJobs =
+              CANAL_PROGRAMME_TV_URLS.map { url ->
+                async {
+                  runCatching {
+                    val html = fetchUrlString(fastClient, url)
+                    if (html.isNotBlank()) parseCanalProgrammeTvHtml(html, nowMillis) else emptyMap()
+                  }.getOrDefault(emptyMap())
                 }
-                null
+              }
+
+            canalPortalJobs.awaitAll().forEach { portalMap ->
+              portalMap.forEach { (epgId, chEpg) ->
+                val prev = result[epgId]
+                if (prev == null || chEpg.upcoming.size > prev.upcoming.size) {
+                  result[epgId] = chEpg
+                }
               }
             }
 
-          canalPortalJobs.awaitAll().forEach { portalMap ->
-            portalMap.forEach { (epgId, chEpg) ->
-              val prev = result[epgId]
-              if (prev == null || chEpg.upcoming.size > prev.upcoming.size) {
-                result[epgId] = chEpg
-              }
-            }
-          }
+            // Throttle to batches of 3 channels at a time to protect low-RAM Android TV boxes
+            SPORTS_CHANNEL_SOURCES.chunked(3).forEach { batch ->
+              val batchResults =
+                batch.map { src ->
+                  async {
+                    val teleramaUrl = "https://television.telerama.fr/chaine/${src.teleramaSlug}"
+                    val candidateUrls =
+                      buildList {
+                        add(teleramaUrl)
+                        if (src.leFigaroUrl.isNotBlank()) add(src.leFigaroUrl)
+                      }
+                    for (url in candidateUrls) {
+                      val html = runCatching { fetchUrlString(fastClient, url) }.getOrDefault("")
+                      if (html.isBlank()) continue
+                      val parsed = parseScheduleHtml(html, src.epgId, nowMillis)
+                      if (parsed != null && parsed.upcoming.size >= 2) {
+                        return@async src.epgId to parsed
+                      }
+                    }
+                    null
+                  }
+                }.awaitAll()
 
-          perChannelJobs.awaitAll().filterNotNull().forEach { (epgId, chEpg) ->
-            val prev = result[epgId]
-            if (prev == null || chEpg.upcoming.size > prev.upcoming.size) {
-              result[epgId] = chEpg
+              batchResults.filterNotNull().forEach { (epgId, chEpg) ->
+                val prev = result[epgId]
+                if (prev == null || chEpg.upcoming.size > prev.upcoming.size) {
+                  result[epgId] = chEpg
+                }
+              }
             }
           }
         }
@@ -216,7 +241,45 @@ object FrenchSportsEpgProvider {
         .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.8")
         .build()
     return httpClient.newCall(req).execute().use { resp ->
-      if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
+      if (!resp.isSuccessful) ""
+      else resp.body?.byteStream()?.use { readBoundedUtf8(it, MAX_HTML_BYTES) } ?: ""
+    }
+  }
+
+  private fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
+    val buffer = ByteArray(8192)
+    val out = java.io.ByteArrayOutputStream()
+    var total = 0
+    while (total < maxBytes) {
+      val toRead = minOf(buffer.size, maxBytes - total)
+      val read = input.read(buffer, 0, toRead)
+      if (read <= 0) break
+      out.write(buffer, 0, read)
+      total += read
+    }
+    return out.toString("UTF-8")
+  }
+
+  private inline fun forEachScriptBody(
+    html: String,
+    requireLdJson: Boolean = false,
+    onBody: (String) -> Unit,
+  ) {
+    var cursor = 0
+    while (cursor < html.length) {
+      val openIdx = html.indexOf("<script", cursor, ignoreCase = true)
+      if (openIdx < 0) break
+      val tagEnd = html.indexOf('>', openIdx + 7)
+      if (tagEnd < 0) break
+      val openTag = html.substring(openIdx, tagEnd + 1)
+      val closeIdx = html.indexOf("</script>", tagEnd + 1, ignoreCase = true)
+      if (closeIdx < 0) break
+      cursor = closeIdx + 9
+      if (requireLdJson && !openTag.contains("ld+json", ignoreCase = true)) continue
+      val len = closeIdx - (tagEnd + 1)
+      if (len in 16..MAX_SCRIPT_CHARS) {
+        onBody(html.substring(tagEnd + 1, closeIdx).trim())
+      }
     }
   }
 
@@ -227,28 +290,24 @@ object FrenchSportsEpgProvider {
     if (html.isBlank()) return emptyMap()
     val output = LinkedHashMap<String, ChannelEpg>()
 
-    // 1. Scan JSON-LD BroadcastEvent / TVSeries blocks or embedded __data JSON payloads
+    // 1. Scan JSON-LD BroadcastEvent / TVSeries blocks or embedded __data JSON payloads cleanly without regex backtracking
     val canalLiveMap = HashMap<String, MutableList<ParsedFrenchSlot>>()
-    val jsonScriptRegex =
-      Regex("""<script[^>]*>(.*?)</script>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-
-    jsonScriptRegex.findAll(html).forEach { scriptMatch ->
-      val body = scriptMatch.groupValues[1].trim()
-      if (body.length < 40) return@forEach
+    forEachScriptBody(html, requireLdJson = false) { body ->
+      if (body.length < 40) return@forEachScriptBody
       val looksLikeCanalSchedule =
         body.contains("canal", ignoreCase = true) &&
           (body.contains("startDate", ignoreCase = true) ||
             body.contains("startTime", ignoreCase = true) ||
             body.contains("beginTime", ignoreCase = true) ||
             body.contains("diffusions", ignoreCase = true))
-      if (!looksLikeCanalSchedule) return@forEach
+      if (!looksLikeCanalSchedule) return@forEachScriptBody
 
       val jsonStart = body.indexOf('{')
       val jsonEnd = body.lastIndexOf('}')
       if (jsonStart in 0 until jsonEnd) {
         runCatching {
           val cleanJson = body.substring(jsonStart, jsonEnd + 1)
-          extractCanalProgramsRecursively(JSONObject(cleanJson), null, canalLiveMap)
+          extractCanalProgramsRecursively(JSONObject(cleanJson), null, canalLiveMap, depth = 0)
         }
       }
     }
@@ -265,7 +324,9 @@ object FrenchSportsEpgProvider {
     obj: JSONObject,
     inheritedChannelName: String?,
     collector: MutableMap<String, MutableList<ParsedFrenchSlot>>,
+    depth: Int = 0,
   ) {
+    if (depth > 12) return
     val candidateChName =
       listOf("channelName", "chaine", "serviceName", "channelTitle", "displayName", "station")
         .firstNotNullOfOrNull { key -> obj.optString(key, "").trim().takeIf { it.isNotEmpty() } }
@@ -290,7 +351,7 @@ object FrenchSportsEpgProvider {
         val epgId = mapFrenchChannelNameToEpgId(candidateChName)
         if (epgId != null) {
           val subTitle = obj.optString("subTitle", "").trim()
-          val desc = obj.optString("description", obj.optString("summary", "")).trim()
+          val desc = obj.optString("description", obj.optString("summary", "")).trim().take(240)
           val fullTitle =
             if (subTitle.isNotEmpty() && !title.contains(subTitle, ignoreCase = true)) {
               "$title — $subTitle"
@@ -298,7 +359,9 @@ object FrenchSportsEpgProvider {
               title
             }
           val slots = collector.getOrPut(epgId) { mutableListOf() }
-          slots.add(ParsedFrenchSlot(startMs, endMs, cleanHtmlText(fullTitle), cleanHtmlText(desc)))
+          if (slots.size < 120) {
+            slots.add(ParsedFrenchSlot(startMs, endMs, cleanHtmlText(fullTitle), cleanHtmlText(desc)))
+          }
         }
       }
     }
@@ -307,12 +370,13 @@ object FrenchSportsEpgProvider {
     while (keys.hasNext()) {
       val key = keys.next()
       when (val value = obj.opt(key)) {
-        is JSONObject -> extractCanalProgramsRecursively(value, candidateChName, collector)
+        is JSONObject -> extractCanalProgramsRecursively(value, candidateChName, collector, depth + 1)
         is JSONArray -> {
-          for (i in 0 until value.length()) {
+          val limit = minOf(value.length(), 400)
+          for (i in 0 until limit) {
             val child = value.optJSONObject(i)
             if (child != null) {
-              extractCanalProgramsRecursively(child, candidateChName, collector)
+              extractCanalProgramsRecursively(child, candidateChName, collector, depth + 1)
             }
           }
         }
@@ -328,20 +392,18 @@ object FrenchSportsEpgProvider {
     if (html.isBlank()) return null
     val slots = mutableListOf<ParsedFrenchSlot>()
 
-    // 1. Embedded JSON-LD / JSON objects
-    val jsonLdRegex =
-      Regex("""<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-    jsonLdRegex.findAll(html).forEach { match ->
-      val body = match.groupValues[1].trim()
+    // 1. Embedded JSON-LD / JSON objects via linear scanner
+    forEachScriptBody(html, requireLdJson = true) { body ->
       runCatching {
         val tempCollector = HashMap<String, MutableList<ParsedFrenchSlot>>()
         if (body.startsWith("[")) {
           val arr = JSONArray(body)
-          for (i in 0 until arr.length()) {
-            arr.optJSONObject(i)?.let { extractCanalProgramsRecursively(it, epgId, tempCollector) }
+          val limit = minOf(arr.length(), 200)
+          for (i in 0 until limit) {
+            arr.optJSONObject(i)?.let { extractCanalProgramsRecursively(it, epgId, tempCollector, depth = 0) }
           }
         } else if (body.startsWith("{")) {
-          extractCanalProgramsRecursively(JSONObject(body), epgId, tempCollector)
+          extractCanalProgramsRecursively(JSONObject(body), epgId, tempCollector, depth = 0)
         }
         tempCollector.values.forEach { slots.addAll(it) }
       }
@@ -537,43 +599,52 @@ object FrenchSportsEpgProvider {
   }
 
   private fun readCacheJson(cacheFile: File, nowMillis: Long): Map<String, ChannelEpg> =
-    runCatching {
-      val root = JSONObject(cacheFile.readText(Charsets.UTF_8))
-      val result = LinkedHashMap<String, ChannelEpg>()
-      val keys = root.keys()
-      while (keys.hasNext()) {
-        val epgId = keys.next()
-        val arr = root.optJSONArray(epgId) ?: continue
-        val list =
-          buildList {
-            for (i in 0 until arr.length()) {
-              val item = arr.optJSONObject(i) ?: continue
-              val title = item.optString("t", "").trim()
-              val start = item.optLong("s", 0L)
-              val end = item.optLong("e", 0L)
-              if (title.isNotEmpty() && end > start) {
-                add(
-                  EpgProgram(
-                    channelId = epgId,
-                    title = title,
-                    description = item.optString("d", ""),
-                    startMillis = start,
-                    endMillis = end,
-                    category = item.optString("c", ""),
+    try {
+      if (cacheFile.length() > MAX_CACHE_FILE_BYTES) {
+        runCatching { cacheFile.delete() }
+        emptyMap()
+      } else {
+        val root = JSONObject(cacheFile.readText(Charsets.UTF_8))
+        val result = LinkedHashMap<String, ChannelEpg>()
+        val keys = root.keys()
+        while (keys.hasNext()) {
+          val epgId = keys.next()
+          val arr = root.optJSONArray(epgId) ?: continue
+          val list =
+            buildList {
+              for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val title = item.optString("t", "").trim()
+                val start = item.optLong("s", 0L)
+                val end = item.optLong("e", 0L)
+                if (title.isNotEmpty() && end > start) {
+                  add(
+                    EpgProgram(
+                      channelId = epgId,
+                      title = title,
+                      description = item.optString("d", ""),
+                      startMillis = start,
+                      endMillis = end,
+                      category = item.optString("c", ""),
+                    )
                   )
-                )
+                }
               }
-            }
-          }.sortedBy { it.startMillis }
-        if (list.isNotEmpty()) {
-          result[epgId] =
-            ChannelEpg(
-              current = list.firstOrNull { nowMillis in it.startMillis until it.endMillis },
-              next = list.firstOrNull { it.startMillis > nowMillis },
-              upcoming = list,
-            )
+            }.sortedBy { it.startMillis }
+          if (list.isNotEmpty()) {
+            result[epgId] =
+              ChannelEpg(
+                current = list.firstOrNull { nowMillis in it.startMillis until it.endMillis },
+                next = list.firstOrNull { it.startMillis > nowMillis },
+                upcoming = list,
+              )
+          }
         }
+        result
       }
-      result
-    }.getOrDefault(emptyMap())
+    } catch (t: Throwable) {
+      AppLogger.logError("FrenchSportsEpgProvider.readCacheJson", t)
+      runCatching { cacheFile.delete() }
+      emptyMap()
+    }
 }

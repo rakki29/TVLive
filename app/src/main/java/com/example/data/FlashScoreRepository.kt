@@ -6,15 +6,18 @@ import com.example.model.SportsLeague
 import com.example.model.SportsMatch
 import com.example.util.AppLogger
 import java.io.File
+import java.io.InputStream
+import java.net.Proxy
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -34,6 +37,16 @@ data class FlashScoreFetchResult(
 object FlashScoreRepository {
   private const val CACHE_PREFIX = "cached_flashscore_day_"
   private const val NINJA_FSIGN = "SW9D1eZo"
+  private const val MAX_CACHE_FILE_BYTES = 2L * 1024L * 1024L
+  private const val MAX_RESPONSE_BYTES = 1_200_000
+
+  private fun buildFastSportsClient(base: OkHttpClient): OkHttpClient =
+    base.newBuilder()
+      .proxy(Proxy.NO_PROXY)
+      .connectTimeout(5, TimeUnit.SECONDS)
+      .readTimeout(7, TimeUnit.SECONDS)
+      .callTimeout(9, TimeUnit.SECONDS)
+      .build()
 
   suspend fun fetchMatchesForDay(
     httpClient: OkHttpClient,
@@ -45,55 +58,65 @@ object FlashScoreRepository {
       val now = System.currentTimeMillis()
       val cached = loadCachedDay(cacheDir, dayOffset)
       val tzHours = TimeZone.getDefault().getOffset(now) / 3_600_000
+      val fastClient = buildFastSportsClient(httpClient)
 
-      // Fetch primary Ninja feed + mirror + flashscore.mobi in parallel / fallback chain
-      val liveMatches: List<SportsMatch> =
-        coroutineScope {
-          val ninjaUrls =
-            listOf(
-              "https://d.flashscore.com/x/feed/f_1_${dayOffset}_${tzHours}_en_1",
-              "https://local.flashscore.com/x/feed/f_1_${dayOffset}_${tzHours}_en_1",
-            )
+      var anyNetworkSucceeded = false
+      // Fetch primary Ninja feed + mirror + flashscore.mobi in bounded timeout
+      val liveMatches: List<SportsMatch>? =
+        withTimeoutOrNull(10_500L) {
+          coroutineScope {
+            val ninjaUrls =
+              listOf(
+                "https://d.flashscore.com/x/feed/f_1_${dayOffset}_${tzHours}_en_1",
+                "https://local.flashscore.com/x/feed/f_1_${dayOffset}_${tzHours}_en_1",
+              )
 
-          val ninjaJob =
-            async {
-              for (url in ninjaUrls) {
-                val raw = runCatching { fetchFlashScoreFeed(httpClient, url) }.getOrNull()
-                if (!raw.isNullOrBlank()) {
-                  val parsed = parseNinjaFeed(raw)
-                  if (parsed.isNotEmpty() || raw.contains("ZA÷") || raw.contains("~AA÷")) {
-                    return@async parsed
+            val ninjaJob =
+              async {
+                for (url in ninjaUrls) {
+                  val raw = runCatching { fetchFlashScoreFeed(fastClient, url) }.getOrNull()
+                  if (raw != null) {
+                    anyNetworkSucceeded = true
+                    if (raw.isNotBlank()) {
+                      val parsed = parseNinjaFeed(raw)
+                      if (parsed.isNotEmpty() || raw.contains("ZA÷") || raw.contains("~AA÷")) {
+                        return@async parsed
+                      }
+                    }
                   }
                 }
-              }
-              emptyList()
-            }
-
-          val mobiJob =
-            async {
-              val suffix =
-                when {
-                  dayOffset < 0 -> "?d=${dayOffset.coerceAtLeast(-7)}"
-                  dayOffset > 0 -> "?d=${dayOffset.coerceAtMost(7)}"
-                  else -> ""
-                }
-              val mobiHtml =
-                runCatching {
-                  fetchSimpleHtml(httpClient, "https://www.flashscore.mobi/$suffix")
-                }.getOrDefault("")
-              if (mobiHtml.isNotBlank()) {
-                parseFlashScoreMobiHtml(mobiHtml, dayOffset, now)
-              } else {
                 emptyList()
               }
-            }
 
-          val ninja = ninjaJob.await()
-          val mobi = mobiJob.await()
-          mergeMatchLists(ninja, mobi, preferDirectNinja = ninja.isNotEmpty())
+            val mobiJob =
+              async {
+                val suffix =
+                  when {
+                    dayOffset < 0 -> "?d=${dayOffset.coerceAtLeast(-7)}"
+                    dayOffset > 0 -> "?d=${dayOffset.coerceAtMost(7)}"
+                    else -> ""
+                  }
+                val mobiHtml =
+                  runCatching {
+                    fetchSimpleHtml(fastClient, "https://www.flashscore.mobi/$suffix")
+                  }.getOrNull()
+                if (mobiHtml != null) {
+                  anyNetworkSucceeded = true
+                }
+                if (!mobiHtml.isNullOrBlank()) {
+                  parseFlashScoreMobiHtml(mobiHtml, dayOffset, now)
+                } else {
+                  emptyList()
+                }
+              }
+
+            val ninja = runCatching { ninjaJob.await() }.getOrDefault(emptyList())
+            val mobi = runCatching { mobiJob.await() }.getOrDefault(emptyList())
+            mergeMatchLists(ninja, mobi, preferDirectNinja = ninja.isNotEmpty())
+          }
         }
 
-      if (liveMatches.isNotEmpty()) {
+      if (!liveMatches.isNullOrEmpty()) {
         saveCachedDay(cacheDir, dayOffset, liveMatches, now)
         return@withContext FlashScoreFetchResult(
           matches = liveMatches,
@@ -110,16 +133,23 @@ object FlashScoreRepository {
         )
       }
 
-      // If no matches on both Ninja (after explicit empty) vs network failure, report cleanly
+      val statusError =
+        when {
+          liveMatches == null -> "FlashScore sync timed out — press Retry"
+          !anyNetworkSucceeded -> "Unable to reach FlashScore — check network"
+          forceRefresh -> "No fixtures found for the selected leagues"
+          else -> null
+        }
+
       return@withContext FlashScoreFetchResult(
         matches = emptyList(),
         syncedAtMillis = now,
         isFromCache = false,
-        errorMessage = if (forceRefresh) "FlashScore sync returned 0 fixtures for today" else null,
+        errorMessage = statusError,
       )
     }
 
-  private fun fetchFlashScoreFeed(httpClient: OkHttpClient, url: String): String {
+  private fun fetchFlashScoreFeed(httpClient: OkHttpClient, url: String): String? {
     val req =
       Request.Builder()
         .url(url)
@@ -131,11 +161,12 @@ object FlashScoreRepository {
         .header("Accept-Language", "en-US,en;q=0.9,fr;q=0.8")
         .build()
     return httpClient.newCall(req).execute().use { resp ->
-      if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
+      if (!resp.isSuccessful) null
+      else resp.body?.byteStream()?.use { readBoundedUtf8(it, MAX_RESPONSE_BYTES) } ?: ""
     }
   }
 
-  private fun fetchSimpleHtml(httpClient: OkHttpClient, url: String): String {
+  private fun fetchSimpleHtml(httpClient: OkHttpClient, url: String): String? {
     val req =
       Request.Builder()
         .url(url)
@@ -144,8 +175,23 @@ object FlashScoreRepository {
         .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
         .build()
     return httpClient.newCall(req).execute().use { resp ->
-      if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
+      if (!resp.isSuccessful) null
+      else resp.body?.byteStream()?.use { readBoundedUtf8(it, MAX_RESPONSE_BYTES) } ?: ""
     }
+  }
+
+  private fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
+    val buffer = ByteArray(8192)
+    val out = java.io.ByteArrayOutputStream()
+    var total = 0
+    while (total < maxBytes) {
+      val toRead = minOf(buffer.size, maxBytes - total)
+      val read = input.read(buffer, 0, toRead)
+      if (read <= 0) break
+      out.write(buffer, 0, read)
+      total += read
+    }
+    return out.toString("UTF-8")
   }
 
   internal fun parseNinjaFeed(raw: String): List<SportsMatch> {
@@ -262,17 +308,25 @@ object FlashScoreRepository {
         set(Calendar.MILLISECOND, 0)
       }
 
-    val headerPattern =
-      Regex("""(?is)<h4[^>]*>(.*?)</h4>(.*?)(?=<h4[^>]*>|<div\s+id=["']bottom|</body>)""")
-
-    headerPattern.findAll(html).forEach { section ->
-      val headerText = cleanText(section.groupValues[1])
+    val h4Parts = html.split(Regex("(?i)<h4[^>]*>"))
+    for (idx in 1 until h4Parts.size) {
+      val part = h4Parts[idx]
+      val closeH4 = part.indexOf("</h4>", ignoreCase = true)
+      if (closeH4 <= 0) continue
+      val headerText = cleanText(part.substring(0, closeH4))
       val colonIdx = headerText.indexOf(':')
       val country = if (colonIdx > 0) headerText.substring(0, colonIdx).trim() else ""
       val leagueName = if (colonIdx > 0) headerText.substring(colonIdx + 1).trim() else headerText
-      val league = classifyLeague(country, leagueName) ?: return@forEach
+      val league = classifyLeague(country, leagueName) ?: continue
 
-      val blockHtml = section.groupValues[2]
+      val rest = part.substring(closeH4 + 5)
+      val bottomCut =
+        listOf(
+          rest.indexOf("<div id=\"bottom", ignoreCase = true),
+          rest.indexOf("<div id='bottom", ignoreCase = true),
+          rest.indexOf("</body>", ignoreCase = true),
+        ).filter { it >= 0 }.minOrNull() ?: rest.length
+      val blockHtml = rest.substring(0, bottomCut.coerceAtMost(80_000))
       val rowRegex =
         Regex(
           """(?is)<span([^>]*)>\s*([^<]+?)\s*</span>\s*([^<]{2,90}?)\s*-\s*([^<]{2,90}?)\s*<a[^>]*href=["']/match/([^/"'?]+)[^"']*["'][^>]*>\s*([^<]*?)\s*</a>""",
@@ -462,10 +516,14 @@ object FlashScoreRepository {
   private fun cacheFileForDay(cacheDir: File, dayOffset: Int): File =
     File(cacheDir, "${CACHE_PREFIX}${dayOffset}_v1.json")
 
-  fun loadCachedDay(cacheDir: File, dayOffset: Int): Pair<List<SportsMatch>, Long>? =
-    runCatching {
-      val file = cacheFileForDay(cacheDir, dayOffset)
-      if (!file.exists() || file.length() == 0L) return null
+  fun loadCachedDay(cacheDir: File, dayOffset: Int): Pair<List<SportsMatch>, Long>? {
+    val file = cacheFileForDay(cacheDir, dayOffset)
+    if (!file.exists() || file.length() == 0L) return null
+    if (file.length() > MAX_CACHE_FILE_BYTES) {
+      runCatching { file.delete() }
+      return null
+    }
+    return try {
       val root = JSONObject(file.readText(Charsets.UTF_8))
       val syncedAt = root.optLong("syncedAt", file.lastModified())
       val arr = root.optJSONArray("matches") ?: return null
@@ -496,7 +554,12 @@ object FlashScoreRepository {
           }
         }
       if (list.isEmpty()) null else list to syncedAt
-    }.getOrNull()
+    } catch (t: Throwable) {
+      AppLogger.logError("FlashScoreRepository.loadCachedDay($dayOffset)", t)
+      runCatching { file.delete() }
+      null
+    }
+  }
 
   private fun saveCachedDay(
     cacheDir: File,

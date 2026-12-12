@@ -241,57 +241,59 @@ fun MubasherPlayerScreen(
       val isCompactWidth = maxWidth < 680.dp
       val readyTick = state.playerReadyTick
 
-      // 1. Native Media3 HLS Video Surface (lightweight view creation so Frame 0/1 never stalls)
-      AndroidView(
-        factory = { context ->
-          try {
-            PlayerView(context).apply {
-              useController = false
-              keepScreenOn = true
-              isFocusable = false
-              isFocusableInTouchMode = false
-              setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-              layoutParams =
-                ViewGroup.LayoutParams(
-                  ViewGroup.LayoutParams.MATCH_PARENT,
-                  ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-              viewModel.playerManager.existingPlayerOrNull()?.let { player = it }
-            }
-          } catch (t: Throwable) {
-            AppLogger.logError("PlayerView creation", t)
-            View(context)
-          }
-        },
-        update = { view ->
-          try {
-            if (view is PlayerView) {
-              @Suppress("UNUSED_EXPRESSION")
-              readyTick
-              val activePlayer = viewModel.playerManager.existingPlayerOrNull()
-              if (activePlayer != null && view.player !== activePlayer) {
-                view.player = activePlayer
+      // 1. Native Media3 HLS Video Surface (detached cleanly when Sports dedicated screen opens)
+      if (!state.sportsState.isVisible) {
+        AndroidView(
+          factory = { context ->
+            try {
+              PlayerView(context).apply {
+                useController = false
+                keepScreenOn = true
+                isFocusable = false
+                isFocusableInTouchMode = false
+                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                layoutParams =
+                  ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                  )
+                viewModel.playerManager.existingPlayerOrNull()?.let { player = it }
               }
-              view.resizeMode =
-                if (state.isZoomFill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                else AspectRatioFrameLayout.RESIZE_MODE_FIT
+            } catch (t: Throwable) {
+              AppLogger.logError("PlayerView creation", t)
+              View(context)
             }
-          } catch (t: Throwable) {
-            AppLogger.logError("PlayerView update", t)
-          }
-        },
-        modifier = Modifier.fillMaxSize().testTag("media3_player_view"),
-      )
+          },
+          update = { view ->
+            try {
+              if (view is PlayerView) {
+                @Suppress("UNUSED_EXPRESSION")
+                readyTick
+                val activePlayer = viewModel.playerManager.existingPlayerOrNull()
+                if (activePlayer != null && view.player !== activePlayer) {
+                  view.player = activePlayer
+                }
+                view.resizeMode =
+                  if (state.isZoomFill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                  else AspectRatioFrameLayout.RESIZE_MODE_FIT
+              }
+            } catch (t: Throwable) {
+              AppLogger.logError("PlayerView update", t)
+            }
+          },
+          modifier = Modifier.fillMaxSize().testTag("media3_player_view"),
+        )
 
-      // 2. Buffering / Reconnecting / Error Center Status
-      PlaybackStatusLayer(
-        state = state,
-        onRetry = { viewModel.retryCurrentChannel() },
-        onNextChannel = { viewModel.nextChannel() },
-        onOpenChannels = { viewModel.openChannelSidebar() },
-        onOpenNetworkSettings = { viewModel.openSettingsScreen(SettingsTab.NETWORK) },
-        modifier = Modifier.align(Alignment.Center),
-      )
+        // 2. Buffering / Reconnecting / Error Center Status
+        PlaybackStatusLayer(
+          state = state,
+          onRetry = { viewModel.retryCurrentChannel() },
+          onNextChannel = { viewModel.nextChannel() },
+          onOpenChannels = { viewModel.openChannelSidebar() },
+          onOpenNetworkSettings = { viewModel.openSettingsScreen(SettingsTab.NETWORK) },
+          modifier = Modifier.align(Alignment.Center),
+        )
+      }
 
       // 3. Subtle Live / REC Corner Badge when OSDs are hidden (gated by Player Top Icons setting)
       if (state.remotePreferences.showPlayerTopIcons &&
@@ -540,6 +542,7 @@ fun MubasherPlayerScreen(
         onUpdateOkAction = { action -> viewModel.updateOkAction(action) },
         onUpdateOsdTimeout = { sec -> viewModel.updateOsdTimeout(sec) },
         onUpdateShowPlayerTopIcons = { show -> viewModel.updateShowPlayerTopIcons(show) },
+        onUpdateMaxVideoQuality = { cap -> viewModel.updateMaxVideoQuality(cap) },
         onUpdateUiFocusSound = { enabled -> viewModel.updateUiFocusSound(enabled) },
         onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
         onUpdateReceiverThemeStyle = { style -> viewModel.updateReceiverThemeStyle(style) },

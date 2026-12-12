@@ -16,8 +16,8 @@ android {
     applicationId = "com.livetv.player"
     minSdk = 24
     targetSdk = 36
-    versionCode = 22
-    versionName = "2.8.1"
+    versionCode = 23
+    versionName = "2.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

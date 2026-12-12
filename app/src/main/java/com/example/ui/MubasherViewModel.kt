@@ -48,6 +48,7 @@ import com.example.model.SportsLeague
 import com.example.model.SportsMatch
 import com.example.model.SportsUiState
 import com.example.model.StreamTelemetry
+import com.example.model.VideoQualityCap
 import com.example.model.VideoQualityOption
 import com.example.network.ChannelSourceOverride
 import com.example.network.DohProvider
@@ -73,6 +74,7 @@ import com.example.util.InstallOutcome
 import com.example.util.UiSoundEffects
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -262,9 +264,12 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
   private var recordingControlsHideJob: Job? = null
   private var isRecordingDeleteModalOpen: Boolean = false
   @Volatile private var stoppedInBackground: Boolean = false
+  @Volatile private var stoppedForSports: Boolean = false
   private var dvrSchedulerJob: Job? = null
   private var epgTickerJob: Job? = null
   private var sportsAutoSyncJob: Job? = null
+  private var sportsFetchJob: Job? = null
+  private var sportsEpgJob: Job? = null
   private var updateDownloadJob: Job? = null
   private var dvrReceiverRegistered = false
 
@@ -704,6 +709,7 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
         // Yield one frame so Frame 0/1 paints cleanly before ExoPlayer allocates codecs
         yield()
 
+        playerManager.setDefaultMaxVideoHeight(snapshot.remotePreferences.defaultMaxVideoHeight)
         val startChannel = snapshot.playlistData.channels.getOrNull(initData.initialIndex)
         if (startChannel != null) {
           playerManager.playChannel(startChannel)
@@ -1102,6 +1108,13 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
   fun updateShowPlayerTopIcons(show: Boolean) {
     val updated = _uiState.value.remotePreferences.copy(showPlayerTopIcons = show)
     repository.saveRemotePreferences(updated)
+    _uiState.update { it.copy(remotePreferences = updated) }
+  }
+
+  fun updateMaxVideoQuality(cap: VideoQualityCap) {
+    val updated = _uiState.value.remotePreferences.copy(defaultMaxVideoHeight = cap.maxHeight)
+    repository.saveRemotePreferences(updated)
+    playerManager.setDefaultMaxVideoHeight(cap.maxHeight)
     _uiState.update { it.copy(remotePreferences = updated) }
   }
 
@@ -1810,11 +1823,15 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
   fun onAppForegrounded() {
     val state = _uiState.value
     val resumeChannel =
-      shouldResumeOnForeground(
-        wasStoppedInBackground = stoppedInBackground,
-        isPlayingLocalRecording = state.playingRecording != null,
-        currentChannel = state.currentChannel,
-      )
+      if (state.sportsState.isVisible) {
+        null
+      } else {
+        shouldResumeOnForeground(
+          wasStoppedInBackground = stoppedInBackground,
+          isPlayingLocalRecording = state.playingRecording != null,
+          currentChannel = state.currentChannel,
+        )
+      }
     stoppedInBackground = false
     if (resumeChannel != null) {
       playerManager.playChannel(resumeChannel)
@@ -2223,6 +2240,12 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
     sidebarHideJob?.cancel()
     bottomBarHideJob?.cancel()
     sportsAutoSyncJob?.cancel()
+    sportsFetchJob?.cancel()
+    sportsEpgJob?.cancel()
+    if (_uiState.value.playingRecording == null) {
+      stoppedForSports = true
+      playerManager.stopForBackground(releaseInstance = true)
+    }
     _uiState.update {
       it.copy(
         isSidebarVisible = false,
@@ -2249,8 +2272,13 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
     sportsAutoSyncJob =
       viewModelScope.launch {
         while (isActive && _uiState.value.sportsState.isVisible) {
-          delay(45_000L)
-          if (_uiState.value.sportsState.isVisible) {
+          delay(60_000L)
+          val s = _uiState.value.sportsState
+          if (s.isVisible &&
+            s.selectedDateTab == SportsDateTab.TODAY &&
+            !s.isLoading &&
+            !s.isRefreshingEpg
+          ) {
             refreshSportsMatches(force = false)
           }
         }
@@ -2259,16 +2287,30 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
 
   fun closeSportsScreen() {
     sportsAutoSyncJob?.cancel()
+    sportsFetchJob?.cancel()
+    sportsEpgJob?.cancel()
+    val resumeLiveChannel =
+      if (stoppedForSports && _uiState.value.playingRecording == null) {
+        _uiState.value.currentChannel
+      } else {
+        null
+      }
+    stoppedForSports = false
     _uiState.update {
       it.copy(
         sportsState =
           it.sportsState.copy(
             isVisible = false,
+            isLoading = false,
+            isRefreshingEpg = false,
             selectedMatch = null,
             selectedMatchBroadcasts = emptyList(),
           ),
         focusRequestTarget = OsdFocusTarget.NONE,
       )
+    }
+    if (resumeLiveChannel != null) {
+      playerManager.playChannel(resumeLiveChannel)
     }
   }
 
@@ -2294,124 +2336,168 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun refreshSportsMatches(force: Boolean = true) {
-    viewModelScope.launch {
-      val dayOffset = _uiState.value.sportsState.selectedDateTab.dayOffset
-      val cached =
-        withContext(Dispatchers.IO) {
-          FlashScoreRepository.loadCachedDay(appContext.cacheDir, dayOffset)
-        }
-      _uiState.update { cur ->
-        val initialList =
-          if (!force && cached != null) cached.first else cur.sportsState.matches
-        val badges =
-          MatchEpgResolver.computeMatchChannelBadges(initialList, cur.channels, cur.epgMap)
-        cur.copy(
-          sportsState =
-            cur.sportsState.copy(
-              isLoading = true,
-              matches = initialList,
-              lastSyncedMillis =
-                if (!force && cached != null) cached.second else cur.sportsState.lastSyncedMillis,
-              errorMessage = null,
-              matchChannelBadgeByMatchId = badges,
+    sportsFetchJob?.cancel()
+    lateinit var activeJob: Job
+    activeJob =
+      viewModelScope.launch {
+        try {
+          val dayOffset = _uiState.value.sportsState.selectedDateTab.dayOffset
+          val cached =
+            withContext(Dispatchers.IO) {
+              FlashScoreRepository.loadCachedDay(appContext.cacheDir, dayOffset)
+            }
+          _uiState.update { cur ->
+            val initialList =
+              if (cached != null) cached.first
+              else if (force) cur.sportsState.matches
+              else emptyList()
+            val badges =
+              MatchEpgResolver.computeMatchChannelBadges(initialList, cur.channels, cur.epgMap)
+            val showSpinner = force || initialList.isEmpty()
+            cur.copy(
+              sportsState =
+                cur.sportsState.copy(
+                  isLoading = showSpinner,
+                  matches = initialList,
+                  lastSyncedMillis =
+                    if (cached != null) cached.second else cur.sportsState.lastSyncedMillis,
+                  errorMessage = null,
+                  matchChannelBadgeByMatchId = badges,
+                )
             )
-        )
+          }
+
+          val res =
+            withContext(Dispatchers.IO) {
+              FlashScoreRepository.fetchMatchesForDay(
+                httpClient = App.sharedClient(appContext),
+                cacheDir = appContext.cacheDir,
+                dayOffset = dayOffset,
+                forceRefresh = force,
+              )
+            }
+
+          _uiState.update { cur ->
+            if (cur.sportsState.selectedDateTab.dayOffset != dayOffset) {
+              return@update cur.copy(
+                sportsState = cur.sportsState.copy(isLoading = false)
+              )
+            }
+            val finalMatches = res.matches
+            val badges =
+              MatchEpgResolver.computeMatchChannelBadges(finalMatches, cur.channels, cur.epgMap)
+            val curSel = cur.sportsState.selectedMatch
+            val updatedSelected =
+              curSel?.let { prev -> finalMatches.firstOrNull { it.id == prev.id } ?: prev }
+            val updatedBroadcasts =
+              updatedSelected?.let { match ->
+                MatchEpgResolver.resolveBroadcastChannels(
+                  match = match,
+                  channels = cur.channels,
+                  epgMap = cur.epgMap,
+                  channelTimeshiftWindowsMs = cur.channelTimeshiftWindowsMs,
+                )
+              } ?: emptyList()
+
+            cur.copy(
+              sportsState =
+                cur.sportsState.copy(
+                  isLoading = false,
+                  matches = finalMatches,
+                  lastSyncedMillis = res.syncedAtMillis,
+                  errorMessage = res.errorMessage,
+                  selectedMatch = updatedSelected,
+                  selectedMatchBroadcasts = updatedBroadcasts,
+                  matchChannelBadgeByMatchId = badges,
+                )
+            )
+          }
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (t: Throwable) {
+          AppLogger.logError("refreshSportsMatches", t)
+          if (sportsFetchJob === activeJob) {
+            _uiState.update { cur ->
+              cur.copy(
+                sportsState =
+                  cur.sportsState.copy(
+                    isLoading = false,
+                    errorMessage = t.message ?: "FlashScore sync failed",
+                  )
+              )
+            }
+          }
+        }
       }
-
-      val res =
-        withContext(Dispatchers.IO) {
-          FlashScoreRepository.fetchMatchesForDay(
-            httpClient = App.sharedClient(appContext),
-            cacheDir = appContext.cacheDir,
-            dayOffset = dayOffset,
-            forceRefresh = force,
-          )
-        }
-
-      _uiState.update { cur ->
-        if (cur.sportsState.selectedDateTab.dayOffset != dayOffset) {
-          return@update cur
-        }
-        val badges =
-          MatchEpgResolver.computeMatchChannelBadges(res.matches, cur.channels, cur.epgMap)
-        val curSel = cur.sportsState.selectedMatch
-        val updatedSelected =
-          curSel?.let { prev -> res.matches.firstOrNull { it.id == prev.id } ?: prev }
-        val updatedBroadcasts =
-          updatedSelected?.let { match ->
-            MatchEpgResolver.resolveBroadcastChannels(
-              match = match,
-              channels = cur.channels,
-              epgMap = cur.epgMap,
-              channelTimeshiftWindowsMs = cur.channelTimeshiftWindowsMs,
-            )
-          } ?: emptyList()
-
-        cur.copy(
-          sportsState =
-            cur.sportsState.copy(
-              isLoading = false,
-              matches = res.matches,
-              lastSyncedMillis = res.syncedAtMillis,
-              errorMessage = res.errorMessage,
-              selectedMatch = updatedSelected,
-              selectedMatchBroadcasts = updatedBroadcasts,
-              matchChannelBadgeByMatchId = badges,
-            )
-        )
-      }
-    }
+    sportsFetchJob = activeJob
   }
 
   fun refreshSportsEpgNow(onlyIfMissing: Boolean = false) {
-    viewModelScope.launch {
-      val stSnapshot = _uiState.value
-      val hasCanalLive =
-        stSnapshot.epgMap.containsKey("canalplus_live1.fr") ||
-          stSnapshot.epgMap.containsKey("CANAL+LIVE.1.fr") ||
-          stSnapshot.epgMap.containsKey("CanalPlus.fr")
-      if (onlyIfMissing && hasCanalLive && stSnapshot.epgMap.isNotEmpty()) {
-        return@launch
-      }
+    if (onlyIfMissing && sportsEpgJob?.isActive == true) return
+    sportsEpgJob?.cancel()
+    lateinit var activeJob: Job
+    activeJob =
+      viewModelScope.launch {
+        try {
+          val stSnapshot = _uiState.value
+          val hasCanalLive =
+            stSnapshot.epgMap.containsKey("canalplus_live1.fr") ||
+              stSnapshot.epgMap.containsKey("CANAL+LIVE.1.fr") ||
+              stSnapshot.epgMap.containsKey("CanalPlusLive1.fr") ||
+              stSnapshot.epgMap.containsKey("CanalPlus.fr")
+          if (onlyIfMissing && hasCanalLive && stSnapshot.epgMap.isNotEmpty()) {
+            return@launch
+          }
 
-      _uiState.update {
-        it.copy(sportsState = it.sportsState.copy(isRefreshingEpg = true))
-      }
+          _uiState.update {
+            it.copy(sportsState = it.sportsState.copy(isRefreshingEpg = true))
+          }
 
-      val freshEpg =
-        withContext(Dispatchers.IO) {
-          repository.fetchEpg(
-            epgUrlOverride = "",
-            forceSportsRefresh = !onlyIfMissing,
-          )
-        }
+          val freshEpg =
+            withContext(Dispatchers.IO) {
+              repository.fetchEpg(
+                epgUrlOverride = "",
+                forceSportsRefresh = !onlyIfMissing,
+              )
+            }
 
-      _uiState.update { cur ->
-        val mergedEpg = if (freshEpg.isNotEmpty()) freshEpg else cur.epgMap
-        val badges =
-          MatchEpgResolver.computeMatchChannelBadges(cur.sportsState.matches, cur.channels, mergedEpg)
-        val refreshedBroadcasts =
-          cur.sportsState.selectedMatch?.let { match ->
-            MatchEpgResolver.resolveBroadcastChannels(
-              match = match,
-              channels = cur.channels,
+          _uiState.update { cur ->
+            val mergedEpg = if (freshEpg.isNotEmpty()) freshEpg else cur.epgMap
+            val badges =
+              MatchEpgResolver.computeMatchChannelBadges(cur.sportsState.matches, cur.channels, mergedEpg)
+            val refreshedBroadcasts =
+              cur.sportsState.selectedMatch?.let { match ->
+                MatchEpgResolver.resolveBroadcastChannels(
+                  match = match,
+                  channels = cur.channels,
+                  epgMap = mergedEpg,
+                  channelTimeshiftWindowsMs = cur.channelTimeshiftWindowsMs,
+                )
+              } ?: emptyList()
+
+            cur.copy(
               epgMap = mergedEpg,
-              channelTimeshiftWindowsMs = cur.channelTimeshiftWindowsMs,
+              currentChannelEpg = cur.currentChannel?.let { computeChannelEpg(it, mergedEpg, cur.language) },
+              sportsState =
+                cur.sportsState.copy(
+                  isRefreshingEpg = false,
+                  matchChannelBadgeByMatchId = badges,
+                  selectedMatchBroadcasts = refreshedBroadcasts,
+                ),
             )
-          } ?: emptyList()
-
-        cur.copy(
-          epgMap = mergedEpg,
-          currentChannelEpg = cur.currentChannel?.let { computeChannelEpg(it, mergedEpg, cur.language) },
-          sportsState =
-            cur.sportsState.copy(
-              isRefreshingEpg = false,
-              matchChannelBadgeByMatchId = badges,
-              selectedMatchBroadcasts = refreshedBroadcasts,
-            ),
-        )
+          }
+        } catch (ce: CancellationException) {
+          throw ce
+        } catch (t: Throwable) {
+          AppLogger.logError("refreshSportsEpgNow", t)
+          if (sportsEpgJob === activeJob) {
+            _uiState.update { cur ->
+              cur.copy(sportsState = cur.sportsState.copy(isRefreshingEpg = false))
+            }
+          }
+        }
       }
-    }
+    sportsEpgJob = activeJob
   }
 
   fun selectSportsMatch(match: SportsMatch) {
@@ -2451,11 +2537,16 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
     useTimeshiftIfAvailable: Boolean = false,
   ) {
     sportsAutoSyncJob?.cancel()
+    sportsFetchJob?.cancel()
+    sportsEpgJob?.cancel()
+    stoppedForSports = false
     _uiState.update {
       it.copy(
         sportsState =
           it.sportsState.copy(
             isVisible = false,
+            isLoading = false,
+            isRefreshingEpg = false,
             selectedMatch = null,
             selectedMatchBroadcasts = emptyList(),
           )
@@ -2887,6 +2978,8 @@ class MubasherViewModel(application: Application) : AndroidViewModel(application
     dvrSchedulerJob?.cancel()
     epgTickerJob?.cancel()
     sportsAutoSyncJob?.cancel()
+    sportsFetchJob?.cancel()
+    sportsEpgJob?.cancel()
     updateDownloadJob?.cancel()
     dvrRecorder.stopRecording()
     playerManager.release()
