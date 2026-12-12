@@ -12,11 +12,12 @@ enum class SportsLeague(
   LIGUE_1("ligue_1", "FRANCE", "/football/france/ligue-1/"),
   BUNDESLIGA("bundesliga", "GERMANY", "/football/germany/bundesliga/"),
   SERIE_A("serie_a", "ITALY", "/football/italy/serie-a/"),
-  EREDIVISIE("eredivisie", "NETHERLANDS", "/football/netherlands/eredivisie/");
+  EREDIVISIE("eredivisie", "NETHERLANDS", "/football/netherlands/eredivisie/"),
+  BOTOLA_PRO("botola_pro", "MOROCCO", "/football/morocco/botola-pro/");
 
   companion object {
     val MAJOR_FIVE: List<SportsLeague> =
-      listOf(PREMIER_LEAGUE, LIGUE_1, BUNDESLIGA, SERIE_A, EREDIVISIE)
+      listOf(PREMIER_LEAGUE, LIGUE_1, BUNDESLIGA, SERIE_A, EREDIVISIE, BOTOLA_PRO)
 
     fun fromId(id: String?): SportsLeague =
       entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: ALL

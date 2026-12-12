@@ -1022,4 +1022,5 @@ private fun leagueDisplayName(league: SportsLeague, strings: AppStrings): String
     SportsLeague.BUNDESLIGA -> strings.sportsBundesliga
     SportsLeague.SERIE_A -> strings.sportsSerieA
     SportsLeague.EREDIVISIE -> strings.sportsEredivisie
+    SportsLeague.BOTOLA_PRO -> strings.sportsBotolaPro
   }

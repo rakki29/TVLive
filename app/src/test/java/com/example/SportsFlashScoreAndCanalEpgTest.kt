@@ -33,6 +33,7 @@ class SportsFlashScoreAndCanalEpgTest {
     assertEquals(SportsLeague.BUNDESLIGA, FlashScoreRepository.classifyLeague("GERMANY", "Bundesliga"))
     assertEquals(SportsLeague.SERIE_A, FlashScoreRepository.classifyLeague("ITALY", "Serie A Enilive"))
     assertEquals(SportsLeague.EREDIVISIE, FlashScoreRepository.classifyLeague("NETHERLANDS", "Eredivisie"))
+    assertEquals(SportsLeague.BOTOLA_PRO, FlashScoreRepository.classifyLeague("MOROCCO", "Botola Pro"))
 
     assertNull(FlashScoreRepository.classifyLeague("ENGLAND", "Premier League 2"))
     assertNull(FlashScoreRepository.classifyLeague("FRANCE", "Ligue 2"))
@@ -42,6 +43,8 @@ class SportsFlashScoreAndCanalEpgTest {
     assertNull(FlashScoreRepository.classifyLeague("ITALY", "Serie B"))
     assertNull(FlashScoreRepository.classifyLeague("ITALY", "Coppa Italia"))
     assertNull(FlashScoreRepository.classifyLeague("NETHERLANDS", "Eerste Divisie"))
+    assertNull(FlashScoreRepository.classifyLeague("MOROCCO", "Botola 2"))
+    assertNull(FlashScoreRepository.classifyLeague("MOROCCO", "Coupe du Trone"))
     assertNull(FlashScoreRepository.classifyLeague("SPAIN", "LaLiga"))
   }
 
@@ -59,12 +62,14 @@ class SportsFlashScoreAndCanalEpgTest {
         append("AA÷match_sa_1¬AD÷1760043600¬AB÷1¬AE÷Inter¬AF÷Juventus~")
         append("ZA÷NETHERLANDS: Eredivisie¬ZY÷Netherlands~")
         append("AA÷match_er_1¬AD÷1760025600¬AB÷3¬AE÷Ajax¬AF÷PSV¬AG÷1¬AH÷2~")
+        append("ZA÷MOROCCO: Botola Pro¬ZY÷Morocco~")
+        append("AA÷match_ma_1¬AD÷1760041800¬AB÷2¬AO÷52¬AE÷Raja Casablanca¬AF÷Wydad Casablanca¬AG÷1¬AH÷1~")
         append("ZA÷SPAIN: LaLiga¬ZY÷Spain~")
         append("AA÷match_es_1¬AD÷1760045000¬AB÷1¬AE÷Real Madrid¬AF÷Barcelona~")
       }
 
     val parsed = FlashScoreRepository.parseNinjaFeed(rawFeed)
-    assertEquals(5, parsed.size)
+    assertEquals(6, parsed.size)
 
     val pl = parsed.first { it.league == SportsLeague.PREMIER_LEAGUE }
     assertEquals(MatchStatus.LIVE, pl.status)
@@ -258,5 +263,61 @@ class SportsFlashScoreAndCanalEpgTest {
     val badges = MatchEpgResolver.computeMatchChannelBadges(listOf(playedMatch, upcomingMatch), listOf(chLive4, chFoot), epgMap)
     assertEquals("Canal+ Live 4", badges["m_played"])
     assertEquals("Canal+ Foot", badges["m_upcoming"])
+  }
+
+  @Test
+  fun `Moroccan Botola Pro matches resolve exclusively to Arryadia without searching other channels`() {
+    val chArryadia =
+      Channel(
+        number = 5,
+        id = "snrt_arryadia",
+        nameAr = "الرياضية",
+        nameEn = "Arryadia",
+        logoUrl = "",
+        streamUrl = "https://cdn.live.easybroadcast.io/abr_corp/73_arryadia_k2tgcj0/playlist_dvr.m3u8",
+        epgId = "Arryadia.ma",
+        category = "Moroccan TV",
+      )
+    val chCanal =
+      Channel(
+        number = 101,
+        id = "fr_canalplus",
+        nameAr = "Canal+",
+        nameEn = "Canal+",
+        logoUrl = "",
+        streamUrl = "https://example.com/cplus.m3u8",
+        epgId = "CanalPlus.fr",
+        category = "Vavoo",
+      )
+
+    val botolaMatch =
+      SportsMatch(
+        id = "botola_derby",
+        league = SportsLeague.BOTOLA_PRO,
+        leagueRawName = "Botola Pro",
+        homeTeam = "Raja Casablanca",
+        awayTeam = "Wydad Casablanca",
+        kickoffMillis = System.currentTimeMillis() + 3_600_000L,
+        status = MatchStatus.SCHEDULED,
+        minuteOrStatusText = "20:00",
+      )
+
+    val resolved =
+      MatchEpgResolver.resolveBroadcastChannels(
+        match = botolaMatch,
+        channels = listOf(chCanal, chArryadia),
+        epgMap = emptyMap(),
+      )
+    assertEquals(1, resolved.size)
+    assertEquals("snrt_arryadia", resolved.first().channel.id)
+    assertTrue(resolved.first().isExactEpgMatch)
+
+    val badges =
+      MatchEpgResolver.computeMatchChannelBadges(
+        matches = listOf(botolaMatch),
+        channels = listOf(chCanal, chArryadia),
+        epgMap = emptyMap(),
+      )
+    assertEquals("Arryadia", badges["botola_derby"])
   }
 }

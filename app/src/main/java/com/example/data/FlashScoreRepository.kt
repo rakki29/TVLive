@@ -381,6 +381,13 @@ object FlashScoreRepository {
         "supercup",
         "trophée",
         "trophee",
+        "throne",
+        "trône",
+        "trone",
+        "botola 2",
+        "gnf 2",
+        "amateur",
+        "excellence",
       )
     if (excludedTokens.any { token -> league.contains(token) }) return null
 
@@ -410,6 +417,12 @@ object FlashScoreRepository {
         (league == "eredivisie" || league.startsWith("eredivisie ")) &&
         !league.contains("eerste") ->
         SportsLeague.EREDIVISIE
+
+      (country.contains("MOROCCO") || country.contains("MAROC")) &&
+        (league == "botola pro" || league.startsWith("botola pro") || league == "botola" || league == "botola 1") &&
+        !league.contains("botola 2") &&
+        !league.contains("botola pro 2") ->
+        SportsLeague.BOTOLA_PRO
 
       else -> null
     }

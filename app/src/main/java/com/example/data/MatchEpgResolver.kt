@@ -111,6 +111,21 @@ object MatchEpgResolver {
       "nec" to listOf("nec", "nec nijmegen"),
       "heerenveen" to listOf("heerenveen", "sc heerenveen", "هيرينفين"),
       "groningen" to listOf("groningen", "fc groningen", "غرونينغن"),
+      // Moroccan Botola Pro
+      "raja casablanca" to listOf("raja", "raja casablanca", "rca", "الرجاء", "الرجاء الرياضي"),
+      "wydad casablanca" to listOf("wydad", "wydad casablanca", "wac", "الوداد", "الوداد الرياضي"),
+      "as far" to listOf("as far", "far rabat", "الجيش الملكي"),
+      "rs berkane" to listOf("berkane", "rs berkane", "rsb", "نهضة بركان"),
+      "fus rabat" to listOf("fus", "fus rabat", "الفتح الرباطي"),
+      "maghreb fes" to listOf("maghreb fes", "mas fes", "المغرب الفاسي"),
+      "olympic safi" to listOf("olympic safi", "ocs", "أولمبيك آسفي"),
+      "ittihad tanger" to listOf("tanger", "ittihad tanger", "irt", "اتحاد طنجة"),
+      "hassania agadir" to listOf("agadir", "hassania agadir", "husa", "حسنية أكادير"),
+      "moghreb tetouan" to listOf("tetouan", "mat", "moghreb tetouan", "المغرب التطواني"),
+      "union touarga" to listOf("touarga", "union touarga", "uts", "اتحاد تواركة"),
+      "renaissance zemamra" to listOf("zemamra", "rcaz", "نهضة الزمامرة"),
+      "codm meknes" to listOf("meknes", "codm", "النادي المكناسي"),
+      "difaa el jadidi" to listOf("jadida", "difaa", "dhj", "الدفاع الحسني الجديدي"),
     )
 
   private val GENERIC_CLUB_TOKENS =
@@ -123,6 +138,7 @@ object MatchEpgResolver {
       SportsLeague.BUNDESLIGA -> listOf("bundesliga", "allemagne", "الدوري الألماني")
       SportsLeague.SERIE_A -> listOf("serie a", "italie", "الدوري الإيطالي")
       SportsLeague.EREDIVISIE -> listOf("eredivisie", "pays-bas", "الدوري الهولندي")
+      SportsLeague.BOTOLA_PRO -> listOf("botola", "البطولة", "morocco", "maroc", "الدوري المغربي")
       SportsLeague.ALL -> listOf("football", "direct", "live")
     }
 
@@ -134,6 +150,18 @@ object MatchEpgResolver {
     nowMillis: Long = System.currentTimeMillis(),
   ): List<MatchBroadcastMatch> {
     if (channels.isEmpty()) return emptyList()
+
+    // Moroccan Botola Pro is broadcast exclusively on Moroccan Arryadia (الرياضية المغربية):
+    // skip searching any other channels completely.
+    if (match.league == SportsLeague.BOTOLA_PRO) {
+      return resolveExclusiveBotolaArryadia(
+        match = match,
+        channels = channels,
+        epgMap = epgMap,
+        channelTimeshiftWindowsMs = channelTimeshiftWindowsMs,
+        nowMillis = nowMillis,
+      )
+    }
 
     val homeVariants = expandTeamVariants(match.homeTeam)
     val awayVariants = expandTeamVariants(match.awayTeam)
@@ -246,9 +274,17 @@ object MatchEpgResolver {
     channels: List<Channel>,
     epgMap: Map<String, ChannelEpg>,
   ): Map<String, String> {
-    if (matches.isEmpty() || channels.isEmpty() || epgMap.isEmpty()) return emptyMap()
+    if (matches.isEmpty() || channels.isEmpty()) return emptyMap()
     val result = HashMap<String, String>(matches.size)
+    val arryadiaName = findArryadiaChannel(channels)?.let { it.nameEn.ifBlank { it.nameAr } }
     for (match in matches) {
+      if (match.league == SportsLeague.BOTOLA_PRO) {
+        if (!arryadiaName.isNullOrBlank()) {
+          result[match.id] = arryadiaName
+        }
+        continue
+      }
+      if (epgMap.isEmpty()) continue
       val topExact =
         resolveBroadcastChannels(match, channels, epgMap)
           .firstOrNull { it.isExactEpgMatch }
@@ -257,6 +293,71 @@ object MatchEpgResolver {
       }
     }
     return result
+  }
+
+  private fun findArryadiaChannel(channels: List<Channel>): Channel? =
+    channels.firstOrNull { ch ->
+      ch.id.equals("snrt_arryadia", ignoreCase = true) ||
+        ch.epgId.equals("Arryadia.ma", ignoreCase = true) ||
+        ch.nameEn.contains("arryadia", ignoreCase = true) ||
+        ch.nameAr.contains("الرياضية")
+    }
+
+  private fun resolveExclusiveBotolaArryadia(
+    match: SportsMatch,
+    channels: List<Channel>,
+    epgMap: Map<String, ChannelEpg>,
+    channelTimeshiftWindowsMs: Map<String, Long>,
+    nowMillis: Long,
+  ): List<MatchBroadcastMatch> {
+    val arryadia = findArryadiaChannel(channels) ?: return emptyList()
+    val chEpg = PlaylistRepository.findEpgForChannel(arryadia, epgMap)
+    val programs =
+      chEpg?.let { epg ->
+        buildList {
+          epg.current?.let { add(it) }
+          epg.next?.let { add(it) }
+          addAll(epg.upcoming)
+        }.distinctBy { "${it.startMillis}_${it.title}" }
+      }.orEmpty()
+
+    val homeVariants = expandTeamVariants(match.homeTeam)
+    val awayVariants = expandTeamVariants(match.awayTeam)
+    val matchedProgram =
+      programs.firstOrNull { prog ->
+        val haystack = normalizeSearchText("${prog.title} ${prog.subtitle} ${prog.description}")
+        matchesAnyTeamVariant(haystack, homeVariants) || matchesAnyTeamVariant(haystack, awayVariants)
+      }
+        ?: if (match.kickoffMillis > 0L) {
+          programs.minByOrNull { kotlin.math.abs(it.startMillis - match.kickoffMillis) }
+            ?.takeIf { kotlin.math.abs(it.startMillis - match.kickoffMillis) <= 4L * 3_600_000L }
+        } else {
+          null
+        }
+        ?: chEpg?.atTime(nowMillis)?.current
+        ?: programs.firstOrNull()
+
+    val isAiringNow =
+      match.status == MatchStatus.LIVE ||
+        (matchedProgram != null && nowMillis in matchedProgram.startMillis..matchedProgram.endMillis)
+    val tsWindow = channelTimeshiftWindowsMs[arryadia.id] ?: 0L
+    val timeshiftOk =
+      tsWindow >= AppConstants.MIN_TIMESHIFT_WINDOW_MS &&
+        matchedProgram != null &&
+        matchedProgram.startMillis < nowMillis &&
+        matchedProgram.endMillis > (nowMillis - tsWindow)
+
+    return listOf(
+      MatchBroadcastMatch(
+        channel = arryadia,
+        program = matchedProgram,
+        confidenceScore = 250,
+        isExactEpgMatch = true,
+        isCurrentlyAiring = isAiringNow,
+        isTimeshiftAvailable = timeshiftOk,
+        matchedReason = arryadia.nameEn.ifBlank { arryadia.nameAr },
+      )
+    )
   }
 
   private fun recommendedSportsChannelsForLeague(
@@ -284,9 +385,12 @@ object MatchEpgResolver {
           listOf("fr_bein_sports1", "fr_bein_sports2", "fr_canalplus_foot", "fr_canalplus_sport") +
             (1..8).map { "fr_canalplus_live$it" } +
             listOf("fr_infosport", "fr_eurosport1")
+        SportsLeague.BOTOLA_PRO ->
+          listOf("snrt_arryadia")
         SportsLeague.ALL ->
           listOf("fr_canalplus", "fr_canalplus_foot", "fr_canalplus_sport", "fr_bein_sports1") +
-            (1..12).map { "fr_canalplus_live$it" }
+            (1..12).map { "fr_canalplus_live$it" } +
+            listOf("snrt_arryadia")
       }
 
     val byId = channels.associateBy { it.id.trim().lowercase(Locale.US) }

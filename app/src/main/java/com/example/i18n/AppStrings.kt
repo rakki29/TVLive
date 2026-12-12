@@ -370,6 +370,7 @@ interface AppStrings {
   val sportsBundesliga: String
   val sportsSerieA: String
   val sportsEredivisie: String
+  val sportsBotolaPro: String
   val sportsYesterday: String
   val sportsToday: String
   val sportsTomorrow: String
@@ -780,14 +781,15 @@ private object EnglishStrings : AppStrings {
   override val themeAuroraLavenderLabel = "Lavender Mist"
   override val updateRepoLinkedLabel: (String) -> String = { repo -> "Linked GitHub Repository: $repo" }
   override val actionSports = "Sports"
-  override val sportsScreenTitle = "Sports — Top 5 European Leagues"
+  override val sportsScreenTitle = "Sports — Top 5 Leagues & Botola Pro"
   override val sportsScreenSubtitle = "Live scores & fixtures synced with FlashScore • Tap any match for EPG channels"
-  override val sportsAllLeagues = "All 5 Leagues"
+  override val sportsAllLeagues = "All 6 Leagues"
   override val sportsPremierLeague = "Premier League"
   override val sportsLigue1 = "Ligue 1"
   override val sportsBundesliga = "Bundesliga"
   override val sportsSerieA = "Serie A"
   override val sportsEredivisie = "Eredivisie"
+  override val sportsBotolaPro = "Botola Pro (Morocco)"
   override val sportsYesterday = "Yesterday"
   override val sportsToday = "Today"
   override val sportsTomorrow = "Tomorrow"
@@ -803,7 +805,7 @@ private object EnglishStrings : AppStrings {
   override val sportsOnAirNow = "ON AIR"
   override val sportsWatchChannel = "Watch Live"
   override val sportsWatchTimeshift = "Watch Replay (DVR)"
-  override val sportsNoMatchesHint = "No matches scheduled in these 5 leagues for this date and filter."
+  override val sportsNoMatchesHint = "No matches scheduled in these 6 leagues for this date and filter."
   override val sportsNoExactEpgHint = "Exact fixture title not listed yet in the active XMLTV feed; Canal+ & sports channels are listed below."
   override val sportsSyncingLabel = "Syncing with FlashScore..."
   override val sportsLastSyncedLabel: (String) -> String = { ts -> "FlashScore • $ts" }
@@ -1186,14 +1188,15 @@ private object ArabicStrings : AppStrings {
   override val themeAuroraLavenderLabel = "لافندر ضبابي"
   override val updateRepoLinkedLabel: (String) -> String = { repo -> "مستودع التحديثات المرتبط: $repo" }
   override val actionSports = "سبور"
-  override val sportsScreenTitle = "سبور — الدوريات الخمسة الكبرى"
+  override val sportsScreenTitle = "سبور — الدوريات الكبرى والدوري المغربي"
   override val sportsScreenSubtitle = "مباريات ونتائج محينة من FlashScore • اضغط على أي مباراة لمعرفة القناة الناقلة عبر EPG"
-  override val sportsAllLeagues = "الكل (5 دوريات)"
+  override val sportsAllLeagues = "الكل (6 دوريات)"
   override val sportsPremierLeague = "الدوري الإنجليزي"
   override val sportsLigue1 = "الدوري الفرنسي"
   override val sportsBundesliga = "الدوري الألماني"
   override val sportsSerieA = "الدوري الإيطالي"
   override val sportsEredivisie = "الدوري الهولندي"
+  override val sportsBotolaPro = "الدوري المغربي"
   override val sportsYesterday = "أمس"
   override val sportsToday = "اليوم"
   override val sportsTomorrow = "غداً"
@@ -1209,7 +1212,7 @@ private object ArabicStrings : AppStrings {
   override val sportsOnAirNow = "يبث الآن"
   override val sportsWatchChannel = "تشغيل القناة"
   override val sportsWatchTimeshift = "مشاهدة الإعادة (DVR)"
-  override val sportsNoMatchesHint = "لا توجد مباريات في الدوريات الخمسة الكبرى لهذا اليوم أو التصنيف."
+  override val sportsNoMatchesHint = "لا توجد مباريات في الدوريات المتابعة لهذا اليوم أو التصنيف."
   override val sportsNoExactEpgHint = "لم يُذكر اسم المباراة حرفياً في جدول EPG الحالي؛ تم ترتيب قنوات Canal+ والقنوات الرياضية الأقرب للبث أدناه."
   override val sportsSyncingLabel = "جاري المزامنة مع FlashScore..."
   override val sportsLastSyncedLabel: (String) -> String = { ts -> "FlashScore • آخر تحديث $ts" }
@@ -1592,14 +1595,15 @@ private object FrenchStrings : AppStrings {
   override val themeAuroraLavenderLabel = "Brume Lavande"
   override val updateRepoLinkedLabel: (String) -> String = { repo -> "Dépôt GitHub lié : $repo" }
   override val actionSports = "Sports"
-  override val sportsScreenTitle = "Sports — Top 5 Ligues Européennes"
+  override val sportsScreenTitle = "Sports — Top 5 Ligues & Botola Pro"
   override val sportsScreenSubtitle = "Scores et matchs synchronisés avec FlashScore • Cliquez sur un match pour voir les chaînes EPG"
-  override val sportsAllLeagues = "Toutes (5 Ligues)"
+  override val sportsAllLeagues = "Toutes (6 Ligues)"
   override val sportsPremierLeague = "Premier League"
   override val sportsLigue1 = "Ligue 1"
   override val sportsBundesliga = "Bundesliga"
   override val sportsSerieA = "Serie A"
   override val sportsEredivisie = "Eredivisie"
+  override val sportsBotolaPro = "Botola Pro (Maroc)"
   override val sportsYesterday = "Hier"
   override val sportsToday = "Aujourd'hui"
   override val sportsTomorrow = "Demain"
@@ -1615,7 +1619,7 @@ private object FrenchStrings : AppStrings {
   override val sportsOnAirNow = "EN COURS"
   override val sportsWatchChannel = "Regarder"
   override val sportsWatchTimeshift = "Replay (DVR)"
-  override val sportsNoMatchesHint = "Aucun match programmé dans ces 5 ligues pour ce filtre."
+  override val sportsNoMatchesHint = "Aucun match programmé dans ces 6 ligues pour ce filtre."
   override val sportsNoExactEpgHint = "L'affiche exacte n'est pas encore listée dans le flux XMLTV ; les chaînes Canal+ et sportives recommandées sont affichées ci-dessous."
   override val sportsSyncingLabel = "Synchronisation FlashScore..."
   override val sportsLastSyncedLabel: (String) -> String = { ts -> "FlashScore • $ts" }
